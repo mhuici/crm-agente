@@ -1,0 +1,6 @@
+{
+  "name": "crm-agente",
+  "private": true,
+  "scripts": { "test": "node demo/probar.js" },
+  "devDependencies": { "playwright": "^1.50.0" }
+}
