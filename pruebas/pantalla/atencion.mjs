@@ -71,13 +71,14 @@ if (!conClave) {
   await foto(p, "1280-charla"); await sinDesborde(p, "charla");
   await p.emulateMedia({ colorScheme: "dark" }); await foto(p, "1280-oscuro");
   await p.setViewportSize({ width: 360, height: 780 }); await sinDesborde(p, "charla"); await foto(p, "360-oscuro"); await p.emulateMedia({ colorScheme: "light" }); await foto(p, "360-charla");
-  const chicos = await p.locator("main button:visible, main summary, main input").evaluateAll((xs) => xs.filter((x) => x.getBoundingClientRect().height < 43.5).map((x) => x.textContent || x.name));
+  const chicos = await p.locator("main button:visible, main summary, main input:not([type=checkbox])").evaluateAll((xs) => xs.filter((x) => x.getBoundingClientRect().height < 43.5).map((x) => x.textContent || x.name));
   ver(!chicos.length, `botones y campos de 44 px: ${chicos}`);
   await p.setViewportSize({ width: 1280, height: 850 });
   for (const t of ["turno", "accion", "contacto", "conversacion", "mensaje", "nota"]) ver((await sql(`select 1 from ${t} where negocio_id = $1`, [id])).length === 0, `la prueba no guarda nada en ${t}`);
   await p.getByRole("button", { name: "Empezar de nuevo" }).click(); ver(await charla.getByText("Probá con una de estas").isVisible(), "se puede empezar de nuevo");
 
   // Prender y apagar
+  await p.getByLabel("Entiendo y quiero prenderlo igual").check();
   await p.getByRole("button", { name: "Prenderlo" }).click(); await p.getByRole("heading", { name: "El agente está prendido" }).waitFor();
   ver((await sql("select agente_activo from negocio where id = $1", [id]))[0].agente_activo, "queda prendido");
   await foto(p, "1280-prendido");

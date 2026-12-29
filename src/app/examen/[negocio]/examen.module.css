@@ -1,0 +1,5 @@
+.hoja{display:grid;gap:28px;max-width:760px}
+.puntaje{font:600 28px/1.15 var(--titulos)}
+.casos{list-style:none;display:grid;gap:12px}
+.casos>li{break-inside:avoid}
+@media print{.barra{display:none}.hoja{color-scheme:light;padding:0}}

@@ -5,7 +5,7 @@ import { ErrorNegocio } from "../errores";
 import { local } from "../fechas";
 import { leerNegocio } from "./atencion";
 import { pensar, type Decision, type Manos, type TurnoVisto } from "./atencion-cerebro";
-import type { Llamar } from "./nucleo";
+import type { Llamar, SinIA } from "./nucleo";
 
 /** Un turno que "reservó" en la prueba. Vive en el navegador: en la agenda no hay nada. */
 export interface TurnoDePrueba { servicioId: string; recursoId: string; inicio: string; cancelado: boolean }
@@ -16,7 +16,7 @@ type Virtual = TurnoVisto & { servicioId: string; recursoId: string; cancelado: 
  * El mismo agente con un cliente inventado. Lee la información, los precios y los horarios de verdad, y no guarda nada:
  * reservar solo mira que el horario esté libre.
  */
-export async function probar(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T>, d: Prueba, o: { llamar?: Llamar } = {}): Promise<{ decision: Decision; hizo: string[]; turnos: TurnoDePrueba[] }> {
+export async function probar(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T>, d: Prueba, o: { llamar?: Llamar } = {}): Promise<{ decision: Decision; hizo: string[]; turnos: TurnoDePrueba[]; fallo?: SinIA }> {
   const n = await abrir(leerNegocio), ahora = new Date();
   const turnos = d.turnos.flatMap((t, i): Virtual[] => {
     const s = n.servicios.find((x) => x.id === t.servicioId), r = n.recursos.find((x) => x.id === t.recursoId), inicio = new Date(t.inicio);
@@ -47,5 +47,5 @@ export async function probar(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T
     turnos: turnos.filter((t) => !t.cancelado), cancelados: turnos.filter((t) => t.cancelado), mensajes: d.mensajes.map((m) => ({ ...m, cuando: ahora })),
   }, manos, o);
   if (r.fallo?.codigo === "ia_sin_clave") throw r.fallo;
-  return { decision: r.decision, hizo: r.hizo, turnos: turnos.map((t) => ({ servicioId: t.servicioId, recursoId: t.recursoId, inicio: t.inicio.toISOString(), cancelado: t.cancelado })) };
+  return { decision: r.decision, hizo: r.hizo, fallo: r.fallo, turnos: turnos.map((t) => ({ servicioId: t.servicioId, recursoId: t.recursoId, inicio: t.inicio.toISOString(), cancelado: t.cancelado })) };
 }

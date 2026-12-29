@@ -1,5 +1,6 @@
 import "server-only";
 import { conSistema, type Ctx } from "../base";
+import { anotarDuda } from "../dominio/saber";
 import { ErrorNegocio } from "../errores";
 import { pensarRespuesta } from "../ia/atencion";
 import { ABIERTA, despachar, dormir, guardarSaliente, mostrarEscribiendo, pasarAPersona } from "./enviar";
@@ -99,6 +100,7 @@ async function contestar(negocioId: string, id: string, toma: Toma, pensar: type
       // Con alguien que no para de escribir, a la cuarta sale lo que haya y se sigue con el resto.
       if (nuevo && vuelta < 4) return (await c.q<{ toma: string }>("update conversacion set tomada_hasta = now() + interval '5 minutes' where id = $1 returning tomada_hasta::text as toma", [id]))[0];
       if (d.tipo === "persona") await pasarAPersona(c, id, d.motivo.trim() || "El agente pidió que siga una persona."); else await soltar(c, id, nuevo);
+      if (d.tipo === "persona" && d.duda) await anotarDuda(c, id, d.duda);
       return { mensajeId: texto ? await guardarSaliente(c, { conversacionId: id, autor: "agente", texto }) : null, falta: nuevo && d.tipo === "responder" };
     });
     if (typeof r === "string") return r;

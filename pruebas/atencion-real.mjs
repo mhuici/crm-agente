@@ -1,4 +1,4 @@
-// Corre las charlas de docs/evaluacion-agente.md con la IA de verdad: node pruebas/atencion-real.mjs [números]
+// Corre las charlas de docs/evaluacion-agente.md con la IA de verdad: node pruebas/atencion-real.mjs [números | examen]
 import { startVitest } from "vitest/node";
 
 try { process.loadEnvFile(new URL("../.env.local", import.meta.url)); } catch { /* también puede venir del entorno */ }

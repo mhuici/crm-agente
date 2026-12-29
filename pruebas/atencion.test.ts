@@ -152,7 +152,7 @@ describe("lo que la IA escribe no se manda si no consta", () => {
   it("si promete que sigue una persona sin avisar, se avisa igual", async () => {
     const e = await estetica();
     await e.llega("tienen estacionamiento?");
-    expect(await e.pensar(guion("Lo consulto con el equipo y te contestan."))).toEqual({ tipo: "persona", motivo: expect.stringContaining("no lo sabía"), texto: "Lo consulto con el equipo y te contestan." });
+    expect(await e.pensar(guion("Lo consulto con el equipo y te contestan."))).toEqual({ tipo: "persona", motivo: expect.stringContaining("no lo sabía"), texto: "Lo consulto con el equipo y te contestan.", duda: "tienen estacionamiento?" });
   });
   it("una respuesta vacía no se manda", async () => {
     const e = await estetica();
