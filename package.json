@@ -8,14 +8,16 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint src pruebas",
+    "lint": "eslint src pruebas probador",
     "tipos": "next typegen && tsc --noEmit",
     "base": "node base/migrar.mjs",
     "base:local": "node base/local.mjs",
     "clave:avisos": "node base/clave-avisos.mjs",
     "test": "vitest run",
     "test:demo": "node demo/probar.js",
-    "test:pantalla": "node pruebas/pantalla/todas.mjs"
+    "test:pantalla": "node pruebas/pantalla/todas.mjs",
+    "probador": "node probador/armar.mjs",
+    "test:probador": "node probador/probar.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.25.0",
@@ -35,6 +37,7 @@
     "eslint": "^10.17.0",
     "eslint-config-next": "^16.5.3",
     "playwright": "^1.50.0",
+    "rolldown": "^1.6.0",
     "typescript": "^5.9.3",
     "vitest": "^5.1.2"
   }

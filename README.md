@@ -23,6 +23,7 @@ CRM para negocios chicos que viven de turnos, con dos agentes de IA: uno contest
 | Cobrar señas | [docs/cobros.md](docs/cobros.md) |
 | Recibir avisos en el celular | [docs/avisos.md](docs/avisos.md) |
 | Probar cómo contesta el agente | [docs/evaluacion-agente.md](docs/evaluacion-agente.md) |
+| Que tu propio Claude maneje el CRM | [docs/claude-maneja-el-crm.md](docs/claude-maneja-el-crm.md) |
 
 ## Qué hay
 
@@ -32,6 +33,7 @@ CRM para negocios chicos que viven de turnos, con dos agentes de IA: uno contest
 | `base/` | El modelo de datos y cómo crearlo. |
 | `pruebas/` | Pruebas automáticas. |
 | `demo/index.html` | La demo, en un solo archivo. Se abre con doble clic; el agente responde solo si está abierta como página de Claude. |
+| `probador/` | Una página de Claude para probar el agente con la cuenta de cada uno, sin clave. Se arma con `npm run probador`. |
 | `CLAUDE.md` | Lo que Claude necesita saber para trabajar en este proyecto. |
 
 ## Cómo trabajar

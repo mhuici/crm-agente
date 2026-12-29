@@ -95,7 +95,7 @@ export async function correrAgente(d: {
 }
 
 const sano = <T extends { content: string }>(r: T): T => ({ ...r, content: r.content.toWellFormed() });
-async function correr(hs: Herramienta[], nombre: string, entrada: unknown): Promise<{ content: string; is_error?: true }> {
+export async function correr(hs: Herramienta[], nombre: string, entrada: unknown): Promise<{ content: string; is_error?: true }> {
   const h = hs.find((x) => x.nombre === nombre);
   if (!h) return { content: "Esa herramienta no existe.", is_error: true };
   const p = h.esquema.safeParse(entrada);

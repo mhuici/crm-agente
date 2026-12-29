@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!-- Se arma con "npm run probador": lo que se edita está en probador/, y el agente es el de src/lib/ia. -->
+<html lang="es-AR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Probar el agente</title>
+<meta name="claude:search" content="Página en español para probar el agente de un CRM que contesta a los clientes de un negocio por chat. Se le escribe como si uno fuera un cliente, se le toma un examen de preguntas comunes y trampas, y se cargan los servicios, precios y horarios. Usa la cuenta de Claude de quien la abre. Franja azul cobalto, chat y tarjetas. Parecido a un simulador de chatbot de WhatsApp.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1c,#eef1fb);--mut:light-dark(#525a70,#a3acc6);--zone:light-dark(#eef2ff,#131a30);--card:light-dark(#fff,#1c2542);--line:light-dark(#cdd6f5,#2e3a62);--cob:#1240e0;--link:light-dark(#1240e0,#9db4ff);--bad:light-dark(#b3261e,#ff9d94);--ok:light-dark(#17663a,#7fdba4)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.15;margin:0;overflow-wrap:anywhere}
+h1{font-size:clamp(28px,5vw,42px)}h2{font-size:22px}h3{font-size:16px;line-height:1.3}
+p,ul,dl,dd,fieldset{margin:0;padding:0;border:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;cursor:pointer;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:6px;background:var(--card);text-align:left}
+.p{background:var(--cob);border-color:var(--cob);color:#fff;font-weight:600}
+.t{border:0;background:none;color:var(--link);padding:0 8px}
+button:disabled{opacity:.55;cursor:default}
+input,select,textarea{width:100%;min-height:44px;padding:9px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+textarea{min-height:150px;resize:vertical}
+:focus-visible{outline:3px solid #7f9bff;outline-offset:2px}[hidden]{display:none!important}
+.a{padding-inline:max(16px,3vw);max-width:1240px;margin-inline:auto}
+header{background:var(--cob);color:#fff}header .a{padding-block:24px 20px;display:grid;gap:16px 40px;align-items:end}
+header p{color:#dbe3ff;max-width:62ch}header label{color:#fff}header select{color:var(--ink)}
+@media(min-width:760px){header .a{grid-template-columns:minmax(0,1fr) 300px}}
+nav{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
+nav .a{display:flex;gap:4px}
+nav a{padding:12px 10px;min-height:44px;color:var(--mut);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
+nav a[aria-current]{color:var(--ink);border-color:var(--cob)}
+main{padding-block:20px 48px;display:grid;gap:20px}
+.pila{display:grid;gap:12px;align-content:start}.f{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}.entre{justify-content:space-between}
+.c{color:var(--mut);font-size:14px}.bad{color:var(--bad);font-weight:500}
+label{display:grid;gap:4px;font-weight:500;font-size:15px}label :is(input,select,textarea){font-weight:400;font-size:16px}
+.aviso{padding:10px 14px;border:1px solid var(--line);border-radius:8px;background:var(--zone)}
+.dos{display:grid;gap:20px 28px;align-items:start}@media(min-width:960px){.dos{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)}}
+.chat{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--zone)}
+#ms{height:min(560px,62dvh);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.m{max-width:86%;display:grid;gap:6px}.m.cliente{align-self:flex-end}.m.negocio{align-self:flex-start}
+.g{padding:9px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card);white-space:pre-wrap;overflow-wrap:anywhere}
+.cliente .g{background:var(--cob);border-color:var(--cob);color:#fff}.g b{display:block;font-size:13px;font-weight:400;opacity:.85}
+.fr{padding:9px 12px;border:1px solid var(--bad);background:var(--card);border-radius:8px;overflow-wrap:anywhere}
+#mf{display:flex;gap:8px;padding:10px;background:var(--bg);border-top:1px solid var(--line)}#mf input{flex:1}
+.zona{background:var(--zone);border-radius:8px;padding:16px}
+.sv{display:grid;gap:8px}.sv div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--line);padding-bottom:8px}.sv dd{text-align:right;flex:none;max-width:55%}
+.info{white-space:pre-line;overflow-wrap:anywhere}
+.casos{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:12px;align-items:start}
+.caso{display:grid;gap:8px;padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--card);overflow-wrap:anywhere}
+.caso .g{background:var(--bg)}.caso .cl{background:var(--zone)}.nota{font-weight:600}[data-nota=bien] .nota{color:var(--ok)}[data-nota=mal] .nota{color:var(--bad)}
+.puntos{display:grid;gap:10px}.puntos div{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;align-items:center}
+.puntos i{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--zone)}.puntos u{background:var(--cob)}.puntos s{background:var(--bad)}
+.fila{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:8px}
+@media(min-width:760px){.srv{grid-template-columns:minmax(0,2fr) repeat(3,minmax(0,1fr))}.srv .todo{grid-column:1/-1}}
+.dia{display:grid;grid-template-columns:96px minmax(0,1fr);gap:8px 12px;padding:8px 0;border-bottom:1px solid var(--line);align-items:center}
+.dia input{width:auto;min-width:104px}
+</style></head><body>
+<header><div class="a"><div class="pila"><h1>Probá el agente</h1><p>Escribile como si fueras un cliente del negocio. Es el mismo agente que va a usar el CRM, y contesta con tu cuenta de Claude: lo que uses sale de tu plan.</p></div>
+<label>Con qué Claude contesta<select id="mo"></select></label></div></header>
+<nav aria-label="Secciones"><div class="a"><a href="#charla">Charla</a><a href="#examen">Examen</a><a href="#negocio">El negocio</a></div></nav>
+<main class="a"><p id="av" class="aviso" role="status" hidden></p><div id="v"></div></main>
+<script src="agente.js"></script>
+</body></html>
