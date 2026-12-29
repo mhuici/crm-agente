@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import { conNegocio, esUuid, type Ctx } from "../base";
 import { administra, anotarPedido, LARGO_PEDIDO, registrar } from "../dominio/acciones";
-import { cambiarEstadoTurno, huecos, marcarTarea, recursos, reprogramar, reservar, servicios, tareas, turnos, turnosDe, verTurno, crearTarea } from "../dominio/agenda";
+import { cambiarEstadoTurno, huecos, marcarTarea, recursos, reprogramar, reservar, servicios, tareas, turnos, turnosDe, verTurno, crearTarea, type Turno } from "../dominio/agenda";
 import { anotar, cambiarContacto, cambiarEtapa, campos, crearCampo, crearContacto, crearEtapa, etapas, notas, verContacto } from "../dominio/contactos";
 import { verNegocio } from "../dominio/negocios";
 import { guardarSeguimiento } from "../dominio/seguimientos";
@@ -88,7 +88,7 @@ async function verContexto(c: Ctx, n: { nombre: string; zona: string }, admin: b
     quien_pide: admin ? "Administra el negocio." : "Es del equipo: no puede cambiar las etapas, los datos de la ficha ni los seguimientos automáticos. Eso lo hace quien administra.",
     etapas: nombres(), etapas_de_venta_ganada: nombres("ganada"), etapas_de_venta_perdida: nombres("perdida"),
     datos_de_la_ficha: (await campos(c)).map((x) => x.nombre),
-    servicios: (await servicios(c)).map((s) => `${s.nombre}, ${s.duracion_min} min${s.precio == null ? "" : `, ${plata(s.precio)}`}`),
+    servicios: (await servicios(c)).map((s) => `${s.nombre}, ${s.duracion_min} min${s.precio == null ? "" : `, ${plata(s.precio)}`}${s.sena ? `, seña ${plata(s.sena)}` : ""}`),
     agendas: (await recursos(c)).map((r) => r.nombre),
   };
 }
@@ -157,6 +157,7 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
   };
   const cuando = (d: Date) => fechaCorta(d, zona).replaceAll(",", "");
   const hora = (d: Date) => local(d, zona);
+  const senaDe = (t: Turno) => (!t.sena ? undefined : t.estado === "retenido" ? `${plata(t.sena.monto)}, sin pagar: el lugar se guarda hasta ${hora(t.vence_en!)}` : t.sena.estado === "pagado" || t.sena.estado === "devuelto" ? `${plata(t.sena.monto)}, ${t.sena.estado === "pagado" ? "paga" : "devuelta"}` : undefined);
   const porNombre = async (c: Ctx, xs: { dato: string; valor: string }[] | undefined) => {
     const cs = xs?.length ? await campos(c) : [];
     return (xs ?? []).map((x) => ({ campo: elegir(cs, x.dato, "un dato de la ficha"), valor: x.valor.trim() }));
@@ -189,7 +190,7 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
         datos: Object.fromEntries(cs.filter((x) => k.datos[x.id]).map((x) => [x.nombre, corto(k.datos[x.id], 200)])),
         notas: (await notas(c, k.id)).slice(0, 6).map((n) => ({ cuando: cuando(n.creada_en), texto: corto(n.texto, 300) })),
         tareas: (await tareas(c, { contactoId: k.id })).slice(0, 8).map((t) => ({ id: t.id, texto: corto(t.texto, 200), vence: hora(t.vence_en) })),
-        turnos: (await turnosDe(c, k.id)).slice(0, 5).map((t) => ({ id: t.id, que: t.titulo, inicio: hora(t.inicio), con: t.recurso, estado: t.estado })),
+        turnos: (await turnosDe(c, k.id)).slice(0, 5).map((t) => ({ id: t.id, que: t.titulo, inicio: hora(t.inicio), con: t.recurso, estado: t.estado, sena: senaDe(t) })),
         ultimos_mensajes: charla.reverse().map((m) => ({ de: m.autor, texto: corto(m.texto, 250), cuando: cuando(m.creado_en) })),
       };
     }),
@@ -199,7 +200,7 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
       const ts = await turnos(c, { desde: deLocal(`${a}T00:00`, zona), hasta: fin }), ps = (await tareas(c)).filter((t) => t.vence_en < fin);
       return {
         desde: a, hasta: b,
-        turnos: ts.slice(0, 60).map((t) => ({ id: t.id, inicio: hora(t.inicio), que: t.titulo, contacto: t.contacto, con: t.recurso, estado: t.estado === "reservado" ? undefined : t.estado })), turnos_en_total: ts.length,
+        turnos: ts.slice(0, 60).map((t) => ({ id: t.id, inicio: hora(t.inicio), que: t.titulo, contacto: t.contacto, con: t.recurso, estado: t.estado === "reservado" ? undefined : t.estado, sena: senaDe(t) })), turnos_en_total: ts.length,
         tareas: ps.slice(0, 40).map((t) => ({ id: t.id, texto: corto(t.texto, 200), contacto: t.contacto ?? undefined, vence: hora(t.vence_en), vencida: t.vence_en.getTime() < Date.now() || undefined })), tareas_en_total: ps.length,
       };
     }),
@@ -239,7 +240,7 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
       const quietos = await c.q<{ contacto: string; telefono: string | null; etapa: string; dias_en_etapa: number; valor: number | null }>(
         `select ${contactos}, e.nombre as etapa, floor(extract(epoch from now() - k.etapa_desde) / 86400)::int as dias_en_etapa, k.valor from contacto k join etapa e on e.id = k.etapa_id
          where e.tipo = 'abierta' and k.etapa_desde <= now() - make_interval(days => $1) and not exists (select 1 from tarea t where t.contacto_id = k.id and t.hecha_en is null)
-           and not exists (select 1 from turno t where t.contacto_id = k.id and t.estado = 'reservado' and t.inicio > now()) order by k.valor desc nulls last, k.etapa_desde limit 10`, [QUIETO]);
+           and not exists (select 1 from turno t where t.contacto_id = k.id and t.estado in ('reservado', 'retenido') and t.inicio > now()) order by k.valor desc nulls last, k.etapa_desde limit 10`, [QUIETO]);
       return {
         con_tarea: tel(deTareas).map(({ vence_en, ...x }) => ({ ...x, tarea: corto(x.tarea, 200), vence: hora(vence_en), vencida: vence_en.getTime() < Date.now() || undefined })),
         charlas_que_esperan: tel(charlas).map((x) => ({ ...x, motivo: x.motivo ? corto(x.motivo, 200) : undefined })), quietos_sin_tarea: tel(quietos),
@@ -312,10 +313,11 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
       const t = await verTurno(c, e.turno);
       if (t.estado !== "reservado" && t.estado !== "retenido") throw new ErrorNegocio("turno_cerrado", "Ese turno ya no está reservado.");
       await cambiarEstadoTurno(c, t.id, "cancelado");
-      return { resumen: `Canceló el turno de ${t.contacto} (${t.titulo}) del ${cuando(t.inicio)}` };
+      const paga = t.sena?.estado === "pagado" ? `. Ya había pagado la seña de ${plata(t.sena.monto)}: si corresponde, devolvela desde Mercado Pago` : "";
+      return { resumen: `Canceló el turno de ${t.contacto} (${t.titulo}) del ${cuando(t.inicio)}${paga}` };
     }),
 
-    cambiar("reservar_turno", "Reserva un turno en un horario libre, de los que da ver_horarios_libres. No le avisa al cliente.", z.object({ contacto, servicio: texto("Nombre del servicio"), inicio: fecha, con: texto("Agenda o profesional").optional() }), async (c, e) => {
+    cambiar("reservar_turno", "Reserva un turno en un horario libre, de los que da ver_horarios_libres. No le avisa al cliente ni pide la seña: eso se hace desde la Agenda.", z.object({ contacto, servicio: texto("Nombre del servicio"), inicio: fecha, con: texto("Agenda o profesional").optional() }), async (c, e) => {
       const k = await encontrar(c, e.contacto), s = elegir(await servicios(c), e.servicio, "un servicio");
       const t = await reservar(c, { contactoId: k.id, servicioId: s.id, inicio: instante(e.inicio), recursoId: await agenda(c, e.con), origen: "interno" });
       return { id: t.id, resumen: `Reservó ${t.titulo} para ${k.nombre} el ${cuando(t.inicio)}${await conQuien(c, t.recurso)}` };

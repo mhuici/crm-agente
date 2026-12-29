@@ -3,6 +3,8 @@ import type { Columna, TurnoV, Vista } from "./vista";
 import css from "./agenda.module.css";
 
 export const ESTADOS: Record<TurnoV["estado"], string> = { retenido: "Espera la seña", reservado: "Reservado", cumplido: "Vino", ausente: "No vino", cancelado: "Cancelado" };
+/** Cómo está el turno, en pocas palabras. Los que esperan la seña dicen hasta cuándo. */
+export const comoEsta = ({ estado, sena }: TurnoV) => (!sena?.espera ? ESTADOS[estado] : sena.espera === "guardado" ? `Espera la seña hasta ${sena.hasta}` : sena.espera === "vencio" ? "Venció la espera de la seña" : "Revisar la seña");
 const dosCifras = (n: number) => String(n).padStart(2, "0");
 
 /** Los mismos turnos de dos formas: grilla con horas en pantallas anchas, lista por día en el celular. El estilo muestra una sola. */
@@ -31,9 +33,9 @@ export function Grilla({ vista, ahora, semana, enlaceDia, alAbrir, alSacar }: {
             <div className={css.rayas} />
             {c.bloqueos.map((b) => { const l = corte(b.desde, b.hasta); return l && <div key={b.id} className={css.bloqueo} style={{ ...l, ...lado(b) }}><span>{b.motivo}</span></div>; })}
             {c.turnos.map((x) => { const l = corte(x.desde, x.hasta); return l && (
-              <button key={x.turno.id} type="button" className={css.turno} data-estado={x.turno.estado} data-corto={l.height < 40 ? "" : undefined} style={{ ...l, ...lado(x) }} onClick={() => alAbrir(x.turno)} aria-label={`${x.turno.contacto}, ${x.turno.titulo}. ${x.turno.cuando}, con ${x.turno.recurso}. ${ESTADOS[x.turno.estado]}`}>
+              <button key={x.turno.id} type="button" className={css.turno} data-estado={x.turno.estado} data-corto={l.height < 40 ? "" : undefined} style={{ ...l, ...lado(x) }} onClick={() => alAbrir(x.turno)} aria-label={`${x.turno.contacto}, ${x.turno.titulo}. ${x.turno.cuando}, con ${x.turno.recurso}. ${comoEsta(x.turno)}`}>
                 {/* Con poco lugar, primero el nombre: la hora ya se ve en la grilla. */}
-                <b>{x.carriles > 1 ? "" : `${x.turno.hora} `}{x.turno.contacto}</b><span>{x.carriles > 1 ? `${x.turno.hora} · ` : ""}{x.turno.estado === "reservado" ? "" : `${ESTADOS[x.turno.estado]} · `}{x.turno.titulo}{c.recursoId ? "" : ` · ${x.turno.recurso}`}</span>
+                <b>{x.carriles > 1 ? "" : `${x.turno.hora} `}{x.turno.contacto}</b><span>{x.carriles > 1 ? `${x.turno.hora} · ` : ""}{x.turno.estado === "reservado" ? "" : `${comoEsta(x.turno)} · `}{x.turno.titulo}{c.recursoId ? "" : ` · ${x.turno.recurso}`}</span>
               </button>); })}
             {c.dia === ahora.dia && ahora.minuto >= desde && ahora.minuto < hasta && <div className={css.ahora} style={{ top: px(ahora.minuto) }} />}
           </div>
@@ -43,7 +45,7 @@ export function Grilla({ vista, ahora, semana, enlaceDia, alAbrir, alSacar }: {
         <section key={d.dia} aria-label={d.titulo}>
           {semana && <h3 data-hoy={d.dia === ahora.dia ? "" : undefined}><Link href={enlaceDia(d.dia)} scroll={false}>{d.titulo}</Link></h3>}
           {d.filas.length ? <ul>{d.filas.map((f) => f.tipo === "turno"
-            ? <li key={f.turno.id}><button type="button" className={css.fila} data-estado={f.turno.estado} onClick={() => alAbrir(f.turno)}><span className={css.reloj}>{f.turno.hora}<small>{f.turno.horaFin}</small></span><span><b>{f.turno.contacto}</b><small>{f.turno.titulo} · {f.turno.recurso}</small></span>{f.turno.estado !== "reservado" && <span className={css.marca}>{ESTADOS[f.turno.estado]}</span>}</button></li>
+            ? <li key={f.turno.id}><button type="button" className={css.fila} data-estado={f.turno.estado} onClick={() => alAbrir(f.turno)}><span className={css.reloj}>{f.turno.hora}<small>{f.turno.horaFin}</small></span><span><b>{f.turno.contacto}</b><small>{f.turno.titulo} · {f.turno.recurso}</small></span>{f.turno.estado !== "reservado" && <span className={css.marca}>{comoEsta(f.turno)}</span>}</button></li>
             : <li key={f.id} className={css.filaBloqueo}><b>{f.motivo}</b><small>{f.cuando}</small></li>)}</ul>
             : <p className="chico">Sin turnos.</p>}
         </section>))}</div>

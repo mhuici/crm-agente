@@ -1,6 +1,7 @@
 import "server-only";
 import type { Ctx, Rol } from "../base";
 import { ErrorNegocio, noEsta } from "../errores";
+import { plata } from "../fechas";
 import { crearTarea } from "./agenda";
 import { miembros } from "./negocios";
 
@@ -32,11 +33,14 @@ export const DIAS_PARA_DESHACER = 90;
 export async function deshacerOExplicar(c: Ctx, pedidoId: string): Promise<void> {
   const [{ viejo }] = await c.q<{ viejo: boolean | null }>("select bool_or(creada_en < now() - make_interval(days => $2)) as viejo from accion where pedido_id = $1 and deshecha_en is null", [pedidoId, DIAS_PARA_DESHACER]);
   if (viejo) throw new ErrorNegocio("muy_viejo", `Pasaron más de ${DIAS_PARA_DESHACER} días: ya no se puede deshacer. Si hace falta, cambialo a mano.`);
+  await soltarSenas(c, pedidoId);
   // Lo que el agente de atención hizo con un turno, el cliente ya lo sabe por el chat.
   const avisar = await c.q<{ id: string; nombre: string }>(
     `select distinct k.id, k.nombre from accion a join accion_cambio x on x.negocio_id = a.negocio_id and x.accion_id = a.id join contacto k on k.id = (coalesce(x.despues, x.antes) ->> 'contacto_id')::uuid
      where a.pedido_id = $1 and a.agente = 'atencion' and a.deshecha_en is null and x.tabla = 'turno'`, [pedidoId]);
   if (await deshacer(c, pedidoId)) {
+    // Si se había soltado un lugar que esperaba la seña, el turno vuelve a esperar y su seña también.
+    await c.q("update cobro b set estado = 'pendiente' from turno t where t.id = b.turno_id and t.estado = 'retenido' and b.estado = 'anulado' and t.id in (select x.fila_id from accion a join accion_cambio x on x.negocio_id = a.negocio_id and x.accion_id = a.id where a.pedido_id = $1 and x.tabla = 'turno')", [pedidoId]);
     for (const k of avisar) await crearTarea(c, { texto: `Avisarle a ${k.nombre}: deshiciste algo de su turno y el agente ya se lo había confirmado.`, vence: new Date(), contactoId: k.id, origen: "persona" });
     return;
   }
@@ -44,6 +48,19 @@ export async function deshacerOExplicar(c: Ctx, pedidoId: string): Promise<void>
   if (!a) throw noEsta("Ese pedido");
   const quien = a.por === c.usuarioId ? "tu usuario" : (await miembros(c)).find((m) => m.usuario_id === a.por)?.nombre;
   throw new ErrorNegocio("ya_deshecho", quien ? `Eso ya estaba deshecho: lo deshizo ${quien}.` : "Eso ya estaba deshecho.");
+}
+
+/**
+ * Un turno que esperaba una seña se deshace: la seña queda anulada y sin turno, y si igual entra un pago se avisa.
+ * Con la plata ya cobrada no, porque deshacer borra el turno y la plata sigue en Mercado Pago.
+ */
+async function soltarSenas(c: Ctx, pedidoId: string): Promise<void> {
+  const senas = await c.q<{ id: string; estado: string; monto: number; contacto: string }>(
+    `select b.id, b.estado, b.monto, k.nombre as contacto from accion a join accion_cambio x on x.negocio_id = a.negocio_id and x.accion_id = a.id join cobro b on b.turno_id = x.fila_id join turno t on t.id = b.turno_id join contacto k on k.id = t.contacto_id
+     where a.pedido_id = $1 and a.deshecha_en is null and x.tabla = 'turno' and x.antes is null order by t.id for update of t`, [pedidoId]);
+  const paga = senas.find((b) => b.estado === "pagado" || b.estado === "devuelto");
+  if (paga) throw new ErrorNegocio("cobro_pagado", `No se puede deshacer: ${paga.contacto} ya pagó la seña de ${plata(paga.monto)}. Si el turno no va, cancelalo desde la Agenda. La seña se devuelve desde Mercado Pago.`);
+  await c.q("update cobro set turno_id = null, estado = case when estado = 'pendiente' then 'anulado' else estado end where id = any($1)", [senas.map((b) => b.id)]);
 }
 
 interface Porque { por: "cambio" | "borrado" | "uso" | "choque" | "permiso"; tabla: string; nombre: string | null; contacto: string | null; campos?: string[]; quien?: string; regla?: string }

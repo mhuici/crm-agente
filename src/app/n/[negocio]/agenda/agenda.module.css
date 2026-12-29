@@ -1,4 +1,4 @@
-.marco{--reservado:light-dark(#dfe7ff,#22356f);--vino:light-dark(#dcf3e4,#173d2a);--falto:light-dark(#fbe3e1,#4a2323);display:grid;gap:36px}
+.marco{--reservado:light-dark(#dfe7ff,#22356f);--vino:light-dark(#dcf3e4,#173d2a);--falto:light-dark(#fbe3e1,#4a2323);--espera:light-dark(#fdf0cf,#463713);--ambar:light-dark(#9a6700,#e0b04a);display:grid;gap:36px}
 .marco>*{min-width:0}
 .lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .barra{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
@@ -36,6 +36,7 @@
 .turno:hover,.turno:focus-visible{z-index:1;filter:brightness(1.04)}.turno:focus-visible{outline-offset:-3px}
 .turno[data-estado=cumplido]{background:var(--vino);border-left-color:var(--ok)}
 .turno[data-estado=ausente]{background:var(--falto);border-left-color:var(--bad)}
+.turno[data-estado=retenido],.fila[data-estado=retenido]{background:var(--espera);border-left:4px dashed var(--ambar)}
 .ahora{position:absolute;inset-inline:0;height:2px;background:var(--bad);pointer-events:none}
 
 .porDia{display:grid;gap:18px}
@@ -47,7 +48,7 @@
 .fila>span:nth-child(2){flex:1;overflow-wrap:anywhere}.fila b{font-weight:600}
 .fila small,.reloj small,.filaBloqueo small,.tarea small{display:block;font-size:14px;color:var(--mut)}
 .reloj{font-weight:600;flex:none;width:46px}.reloj small{font-weight:400}
-.marca{font-size:14px;font-weight:600;flex:none}
+.marca{font-size:14px;font-weight:600;flex:0 1 auto;max-width:42%;text-align:right}
 .filaBloqueo{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:repeating-linear-gradient(45deg,var(--zone) 0 7px,var(--line) 7px 8px)}
 .filaBloqueo b,.filaBloqueo small{display:table;font-weight:500}
 

@@ -1,12 +1,15 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { hacer, type Resultado } from "@/lib/acceso";
 import type { Ctx } from "@/lib/base";
-import { cambiarEstadoTurno, crearTarea, huecos, marcarTarea, reprogramar, reservar, type Turno } from "@/lib/dominio/agenda";
-import { buscarContactos, crearContacto } from "@/lib/dominio/contactos";
+import { cambiarEstadoTurno, crearTarea, huecos, marcarTarea, reprogramar, reservar, verTurno, type Turno } from "@/lib/dominio/agenda";
+import { cobrarAMano, reservarConSena } from "@/lib/dominio/cobros";
+import { borrarContacto, buscarContactos, crearContacto } from "@/lib/dominio/contactos";
 import { verNegocio } from "@/lib/dominio/negocios";
 import { ErrorNegocio } from "@/lib/errores";
 import { deLocal, dia, local } from "@/lib/fechas";
+import { cerrarEnlace, pedirEnlace } from "@/lib/mercadopago/cobrar";
 import { mostrarTelefono } from "@/lib/telefono";
 import { nombreDia, sumarDias } from "./dias";
 
@@ -45,27 +48,47 @@ export async function horariosLibres(id: string, d: { servicioId: string; dia: s
   });
 }
 
-export interface Guardado { dia: string; texto: string }
+export interface Guardado { dia: string; texto: string; /** Para mandarle al cliente, si se pidió la seña. */ enlace?: string }
 const resumen = async (c: Ctx, t: Turno): Promise<Guardado> => {
   const l = local(t.inicio, (await verNegocio(c)).zona);
   return { dia: l.slice(0, 10), texto: `${t.contacto}, ${nombreDia(l.slice(0, 10))} a las ${l.slice(11)}` };
 };
-/** Un contacto nuevo se crea junto con el turno: si el turno no entra, tampoco queda el contacto. */
+/** Un contacto nuevo se crea junto con el turno: si el turno no entra, tampoco queda el contacto. Con seña, el enlace se pide después de guardar. */
 export async function sacarTurno(id: string, d: FormData): Promise<Resultado<Guardado>> {
-  return cambiar(id, async (c) => {
+  const conSena = d.get("sena") === "si";
+  const r = await cambiar(id, async (c) => {
     const servicioId = texto(d, "servicio"), contacto = texto(d, "contacto"), nombre = texto(d, "nombre");
     if (!servicioId) throw falta("Elegí el servicio.");
     if (!contacto && !nombre) throw falta("Elegí para quién es el turno.");
     const inicio = await instante(c, texto(d, "dia"), texto(d, "hora"));
     const contactoId = contacto || (await crearContacto(c, { nombre, telefono: texto(d, "telefono") })).id;
-    return resumen(c, await reservar(c, { servicioId, contactoId, inicio, recursoId: texto(d, "recurso") || undefined, origen: "persona", aunqueNoEsteLibre: d.get("igual") === "si" }));
+    const t = await (conSena ? reservarConSena : reservar)(c, { servicioId, contactoId, inicio, recursoId: texto(d, "recurso") || undefined, origen: "persona", aunqueNoEsteLibre: d.get("igual") === "si" });
+    return { ...(await resumen(c, t)), turnoId: t.id, nuevo: contacto ? null : contactoId };
   });
+  if (!r.ok) return r;
+  const { turnoId, nuevo, ...g } = r.valor;
+  if (!conSena) return { ok: true, valor: g };
+  try {
+    const t = await pedirEnlace(id, turnoId, async (c) => { await cambiarEstadoTurno(c, turnoId, "cancelado"); if (nuevo) await borrarContacto(c, nuevo); });
+    return { ok: true, valor: { ...g, enlace: t.sena?.enlace ?? undefined } };
+  } catch (e) {
+    if (e instanceof ErrorNegocio) return { ok: false, error: `No se guardó el turno. ${e.message}` };
+    throw e;
+  }
 }
 export async function moverTurno(id: string, turnoId: string, d: FormData): Promise<Resultado<Guardado>> {
   return cambiar(id, async (c) => resumen(c, await reprogramar(c, turnoId, await instante(c, texto(d, "dia"), texto(d, "hora")), { recursoId: texto(d, "recurso") || undefined, aunqueNoEsteLibre: d.get("igual") === "si" })));
 }
 export async function marcarTurno(id: string, turnoId: string, estado: Turno["estado"]): Promise<Resultado<void>> {
-  return cambiar(id, async (c) => { await cambiarEstadoTurno(c, turnoId, estado); });
+  const r = await cambiar(id, async (c) => { const antes = await verTurno(c, turnoId); await cambiarEstadoTurno(c, turnoId, estado); return antes.estado === "retenido"; });
+  if (!r.ok) return r;
+  if (r.valor) after(() => cerrarEnlace(id, turnoId));
+  return { ok: true, valor: undefined };
+}
+export async function cobradaAMano(id: string, turnoId: string): Promise<Resultado<void>> {
+  const r = await cambiar(id, async (c) => { await cobrarAMano(c, turnoId); });
+  if (r.ok) after(() => cerrarEnlace(id, turnoId));
+  return r;
 }
 
 export async function agregarTarea(id: string, d: FormData): Promise<Resultado<void>> {

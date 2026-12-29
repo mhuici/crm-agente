@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { abrir } from "@/lib/acceso";
 import { bloqueos, horarios, recursos, servicios, tareas, turnos, type Tarea } from "@/lib/dominio/agenda";
+import { verCuenta } from "@/lib/dominio/cobros";
 import { verNegocio } from "@/lib/dominio/negocios";
-import { deLocal, dia as diaDe, fechaCorta, local } from "@/lib/fechas";
+import { deLocal, dia as diaDe, fechaCorta, local, plata } from "@/lib/fechas";
 import { mostrarTelefono } from "@/lib/telefono";
 import { Agenda } from "./Agenda";
 import { diaPedido, lunesDe, mayuscula, nombreDia, nombreSemana, sumarDias } from "./dias";
@@ -25,8 +26,8 @@ export default async function PaginaAgenda({ params, searchParams }: PageProps<"
     const ks = await c.q<{ id: string; telefono: string | null }>("select id, telefono from contacto where id = any($1)", [[...new Set(ts.map((t) => t.contacto_id))]]);
     const quien = rs.some((r) => r.id === q.quien) ? String(q.quien) : "";
     return {
-      admin: c.rol !== "equipo", zona, hoy, dia, dias, semana, quien, rs, ss: await servicios(c), hs, pendientes: await tareas(c, { conHechas: true }),
-      vista: armarVista({ dias, zona, quien, recursos: rs, turnos: ts, horarios: hs, bloqueos: await bloqueos(c, rango), telefonos: new Map(ks.map((k) => [k.id, k.telefono && mostrarTelefono(k.telefono)])) }),
+      admin: c.rol !== "equipo", zona, hoy, dia, dias, semana, quien, rs, ss: await servicios(c), cobra: !!(await verCuenta(c)), hs, pendientes: await tareas(c, { conHechas: true }),
+      vista: armarVista({ ahora, dias, zona, quien, recursos: rs, turnos: ts, horarios: hs, bloqueos: await bloqueos(c, rango), telefonos: new Map(ks.map((k) => [k.id, k.telefono && mostrarTelefono(k.telefono)])) }),
     };
   });
   const reloj = local(ahora, d.zona).slice(11);
@@ -42,7 +43,7 @@ export default async function PaginaAgenda({ params, searchParams }: PageProps<"
       <div className="pila">
         {falta && <p className="zona">Todavía no hay {falta}: sin eso no se pueden ofrecer turnos. {d.admin ? <Link href={`/n/${negocio}/ajustes/agenda`}>Cargarlo ahora</Link> : "Pedile a quien administra el negocio que lo cargue."}</p>}
         <Agenda negocio={negocio} dia={d.dia} hoy={d.hoy} ahora={{ dia: d.hoy, minuto: Number(reloj.slice(0, 2)) * 60 + Number(reloj.slice(3)) }} semana={d.semana} quien={d.quien}
-          titulo={mayuscula(d.semana ? nombreSemana(d.dias[0]) : nombreDia(d.dia))} recursos={d.rs} servicios={d.ss.map((s) => ({ id: s.id, nombre: s.nombre, duracion: s.duracion_min, recursos: s.recursos }))}
+          titulo={mayuscula(d.semana ? nombreSemana(d.dias[0]) : nombreDia(d.dia))} recursos={d.rs} servicios={d.ss.map((s) => ({ id: s.id, nombre: s.nombre, duracion: s.duracion_min, recursos: s.recursos, sena: d.cobra && s.sena ? plata(s.sena) : null }))}
           vista={d.vista} pendientes={sinHacer.length} vencidas={vencidas.length} />
       </div>
       <Tareas negocio={negocio} vence={`${sumarDias(d.hoy, 1)}T10:00`} vencidas={vencidas.map(enPantalla)} hoy={sinHacer.filter((t) => !vencio(t) && esHoy(t)).map(enPantalla)}

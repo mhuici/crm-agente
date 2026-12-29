@@ -9,7 +9,7 @@ export default async function Ajustes({ params, children }: LayoutProps<"/n/[neg
   return (
     <div className="pila amplia">
       <nav className="fila" style={{ justifyContent: "start" }} aria-label="Ajustes">
-        <Link href={base}>Negocio y equipo</Link><Link href={`${base}/embudo`}>Etapas y seguimientos</Link><Link href={`${base}/agenda`}>Servicios y horarios</Link><Link href={`${base}/agente`}>Agente</Link><Link href={`${base}/whatsapp`}>WhatsApp</Link>
+        <Link href={base}>Negocio y equipo</Link><Link href={`${base}/embudo`}>Etapas y seguimientos</Link><Link href={`${base}/agenda`}>Servicios y horarios</Link><Link href={`${base}/agente`}>Agente</Link><Link href={`${base}/whatsapp`}>WhatsApp</Link><Link href={`${base}/cobros`}>Cobros</Link>
       </nav>
       {children}
     </div>

@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import type { Recurso, Turno } from "@/lib/dominio/agenda";
 import { Dialogo } from "@/ui/Dialogo";
-import { marcarTurno, type Guardado } from "./acciones";
+import { cobradaAMano, marcarTurno, type Guardado } from "./acciones";
+import { CopiarEnlace } from "./CopiarEnlace";
 import { sumarDias } from "./dias";
 import { Grilla } from "./Grilla";
 import { IrAFecha } from "./IrAFecha";
@@ -13,9 +14,9 @@ import { VerTurno } from "./VerTurno";
 import type { TurnoV, Vista } from "./vista";
 import css from "./agenda.module.css";
 
-export interface ServicioV { id: string; nombre: string; duracion: number; recursos: string[] }
+export interface ServicioV { id: string; nombre: string; duracion: number; recursos: string[]; /** Lo que se puede pedir de seña, si el negocio cobra. */ sena?: string | null }
 interface Destino { dia: string; semana: boolean; quien: string }
-interface Aviso { texto: string; error?: boolean; verDia?: string; volver?: { id: string; estado: Turno["estado"] } }
+interface Aviso { texto: string; error?: boolean; verDia?: string; enlace?: string; volver?: { id: string; estado: Turno["estado"] } }
 const DICHO: Record<Turno["estado"], string> = { retenido: "quedó esperando la seña", reservado: "volvió a estar reservado", cumplido: "vino", ausente: "no vino", cancelado: "quedó cancelado" };
 
 export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recursos, servicios, vista, pendientes, vencidas }: {
@@ -70,11 +71,16 @@ export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recurs
     return () => { clearInterval(cada); document.removeEventListener("visibilitychange", alDia); };
   }, [router]);
 
-  const guardado = (que: string) => (g: Guardado) => { setNuevo(null); setAbierto(null); setAviso({ texto: `${que}: ${g.texto}.`, verDia: vista.dias.some((d) => d.dia === g.dia) ? undefined : g.dia }); };
+  const guardado = (que: string) => (g: Guardado) => { setNuevo(null); setAbierto(null); setAviso({ texto: `${g.enlace ? "Lugar guardado, falta la seña" : que}: ${g.texto}.`, enlace: g.enlace, verDia: vista.dias.some((d) => d.dia === g.dia) ? undefined : g.dia }); };
   const marcar = (t: { id: string; contacto: string; estado: Turno["estado"] }, estado: Turno["estado"]) => cargar(async () => {
     const r = await marcarTurno(negocio, t.id, estado);
     setAbierto(null);
-    setAviso(r.ok ? { texto: `${t.contacto}: ${DICHO[estado]}.`, volver: { id: t.id, estado: t.estado } } : { texto: r.error, error: true });
+    setAviso(r.ok ? { texto: `${t.contacto}: ${t.estado === "retenido" ? (estado === "cancelado" ? "se soltó el lugar" : "quedó reservado sin seña") : DICHO[estado]}.`, ...(t.estado !== "retenido" && { volver: { id: t.id, estado: t.estado } }) } : { texto: r.error, error: true });
+  });
+  const cobrada = (t: TurnoV) => cargar(async () => {
+    const r = await cobradaAMano(negocio, t.id);
+    setAbierto(null);
+    setAviso(r.ok ? { texto: `${t.contacto}: seña cobrada, el turno quedó reservado.` } : { texto: r.error, error: true });
   });
   const activos = recursos.filter((r) => r.activo);
   return (
@@ -98,6 +104,7 @@ export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recurs
       {pendientes > 0 && <p className={css.haciaTareas}><a href="#tareas">Tareas: {pendientes} sin hacer</a>{vencidas > 0 && <span className="error">, {vencidas} {vencidas === 1 ? "vencida" : "vencidas"}</span>}</p>}
       <p role="status" className={css.aviso}>{aviso && <>
         <span className={aviso.error ? "error" : "bien"}>{aviso.texto}</span>
+        {aviso.enlace && <CopiarEnlace enlace={aviso.enlace} clase="texto" />}
         {aviso.verDia && <button type="button" className="texto" onClick={() => { irADia(aviso.verDia!); setAviso(null); }}>Ver ese día</button>}
         {aviso.volver && <button type="button" className="texto" disabled={cargando} onClick={() => { const v = aviso.volver!; cargar(async () => { const r = await marcarTurno(negocio, v.id, v.estado); setAviso(r.ok ? { texto: "Volvió a como estaba." } : { texto: r.error, error: true }); }); }}>Volver atrás</button>}
       </>}</p>
@@ -112,7 +119,7 @@ export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recurs
         {nuevo && <NuevoTurno negocio={negocio} servicios={servicios} recursos={activos} sugerido={nuevo} alGuardar={guardado("Turno guardado")} />}
       </Dialogo>
       <Dialogo abierto={!!abierto} alCerrar={() => setAbierto(null)} titulo={abierto?.contacto ?? "Turno"}>
-        {abierto && <VerTurno negocio={negocio} turno={abierto} hoy={hoy} ocupado={cargando} recursos={activos.filter((r) => { const s = servicios.find((x) => x.id === abierto.servicioId); return !s?.recursos.length || s.recursos.includes(r.id); })} alMarcar={(e) => marcar(abierto, e)} alGuardar={guardado("Turno cambiado")} />}
+        {abierto && <VerTurno negocio={negocio} turno={abierto} hoy={hoy} ocupado={cargando} recursos={activos.filter((r) => { const s = servicios.find((x) => x.id === abierto.servicioId); return !s?.recursos.length || s.recursos.includes(r.id); })} alMarcar={(e) => marcar(abierto, e)} alCobrar={() => cobrada(abierto)} alGuardar={guardado("Turno cambiado")} />}
       </Dialogo>
     </section>
   );
