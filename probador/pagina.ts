@@ -4,7 +4,7 @@ import { DIAS, revisarTramos } from "../src/lib/dominio/tramos";
 import { probar, type TurnoDePrueba } from "../src/lib/ia/atencion-prueba";
 import { rendirCaso, type CasoRendido } from "../src/lib/ia/examen";
 import { armar, type Cargado, type Caso } from "../src/lib/ia/examen-charlas";
-import { EJEMPLO, FICHA_VACIA } from "./ejemplo";
+import { EJEMPLOS, FICHA_VACIA } from "./ejemplo";
 import { abrirCon, leer, type Ficha } from "./navegador/negocio";
 import { SIN_CLAUDE, uso, type Sample } from "./navegador/nucleo";
 
@@ -24,7 +24,7 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const E = (x: unknown) => String(x ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const copia = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-let S: Estado = { ficha: copia(EJEMPLO), charla: [], turnos: [], modelo: MODELOS[1].id, examen: {} };
+let S: Estado = { ficha: copia(EJEMPLOS[0]), charla: [], turnos: [], modelo: MODELOS[1].id, examen: {} };
 let ocupado: "" | "charla" | "examen" = "", borrador = "", error = "", probando = "", antes: Ficha | null = null, corte = new AbortController();
 let sample: Sample | null = null;
 
@@ -81,7 +81,7 @@ ${S.charla.map((m) => `<div class="m ${m.de}">${m.texto ? `<p class="g"><b>${m.d
 ${pensando ? `<p class="c">El agente está escribiendo…</p>` : ""}</div>
 <form id="mf"><input id="mt" value="${E(borrador)}" aria-label="Mensaje del cliente" placeholder="Escribí como un cliente" maxlength="1000" autocomplete="off">${pensando ? `<button type="button" id="parar">Frenar</button>` : `<button class="p"${ocupado ? " disabled" : ""}>Mandar</button>`}</form></div>
 <p class="bad" role="alert">${E(error)}</p>${S.charla.length && !pensando ? `<div class="f"><button type="button" class="t" id="nueva">Empezar de nuevo</button><button type="button" class="t" data-copiar="charla">Copiar la charla</button></div>` : ""}</section>
-<aside class="zona pila"><div class="f entre"><h2>${E(n.negocio.nombre || "Sin nombre")}</h2><button type="button" class="t" data-ir="negocio">Cambiar los datos</button></div><p class="c">Esto es lo único que sabe el agente. Fijate si dice algo que no esté acá.</p>
+<aside class="zona pila"><div class="f entre"><h2>${E(n.negocio.nombre || "Sin nombre")}</h2><button type="button" class="t" data-ir="negocio">Cambiar de rubro o datos</button></div><p class="c">Esto es lo único que sabe el agente. Fijate si dice algo que no esté acá.</p>
 <dl class="sv">${n.servicios.map((s) => `<div><dt>${E(s.nombre)}<br><span class="c">${s.duracion_min} min${s.sena ? `, seña ${plata(s.sena)}` : ""}</span></dt><dd>${s.precio === null ? "Sin precio" : plata(s.precio)}</dd></div>`).join("")}</dl>
 <p class="info">${E(S.ficha.info)}</p><dl class="sv">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<div><dt>${DIAS[d]}</dt><dd>${S.ficha.dias[d].map((t) => `${E(t.desde)} a ${E(t.hasta)}`).join("<br>") || "Cerrado"}</dd></div>`).join("")}</dl></aside></div>`;
 }
@@ -121,8 +121,8 @@ const campo = (ruta: string, titulo: string, valor: unknown, extra = "") => `<la
 const numero = `type="number" min="0" inputmode="numeric" data-num`;
 function verNegocio(): string {
   const f = S.ficha;
-  return `<form id="nf" class="pila" style="gap:28px"><div class="pila"><h2>El negocio</h2><p class="aviso">El ejemplo es inventado. Si cargás otro, queda guardado solo en este navegador. Para contestar, la página se lo manda a Claude con tu cuenta. No pongas datos de clientes.</p>
-<div class="f"><button type="button" id="vacio">Empezar con uno en blanco</button><button type="button" id="ejemplo">Volver al ejemplo</button>${antes ? `<button type="button" class="t" id="deshacer">Deshacer</button>` : ""}</div></div>
+  return `<form id="nf" class="pila" style="gap:28px"><div class="pila"><h2>El negocio</h2><p class="aviso">Sirve para cualquier rubro que trabaje con servicios y turnos. Los ejemplos son inventados: elegí uno o cargá el tuyo, que queda guardado solo en este navegador. Para contestar, la página se lo manda a Claude con tu cuenta. No pongas datos de clientes.</p>
+<div class="f">${EJEMPLOS.map((x, i) => `<button type="button" data-ejemplo="${i}">${E(x.rubro)}</button>`).join("")}<button type="button" id="vacio">En blanco</button>${antes ? `<button type="button" class="t" id="deshacer">Deshacer</button>` : ""}</div></div>
 <div class="pila"><div class="fila" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))">${campo("nombre", "Nombre", f.nombre, `maxlength="80"`)}${campo("rubro", "Rubro", f.rubro, `maxlength="80"`)}<label style="grid-column:1/-1">Información: dónde queda, cómo se paga, condiciones<textarea data-r="info" id="c-info" maxlength="6000">${E(f.info)}</textarea></label></div></div>
 <section class="pila"><h2>Servicios</h2>${f.servicios.map((s, i) => `<fieldset class="fila srv" aria-label="Servicio ${i + 1}">${campo(`servicios.${i}.nombre`, "Servicio", s.nombre, `maxlength="80"`)}${campo(`servicios.${i}.duracion`, "Minutos", s.duracion, `type="number" min="5" max="720" inputmode="numeric" data-num`)}${campo(`servicios.${i}.precio`, "Precio", s.precio, `${numero} placeholder="Sin precio"`)}${campo(`servicios.${i}.sena`, "Seña", s.sena, `${numero} placeholder="Sin seña"`)}<div class="todo f" style="flex-wrap:nowrap;align-items:end"><label style="flex:1">Detalle<input data-r="servicios.${i}.detalle" id="c-servicios-${i}-detalle" maxlength="300" value="${E(s.detalle)}"></label><button type="button" class="t" data-quitar="servicios.${i}">Quitar</button></div></fieldset>`).join("")}<div><button type="button" data-sumar="servicios">Agregar un servicio</button></div></section>
 <section class="pila"><h2>Horarios</h2><div>${[1, 2, 3, 4, 5, 6, 0].map((d) => { const mal = revisarTramos(f.dias[d]); return `<div class="dia"><strong>${DIAS[d]}</strong><div class="pila">${f.dias[d].map((t, i) => `<div class="f"><input type="time" data-r="dias.${d}.${i}.desde" id="c-${d}-${i}-d" aria-label="${DIAS[d]}, desde" value="${E(t.desde)}"> a <input type="time" data-r="dias.${d}.${i}.hasta" id="c-${d}-${i}-h" aria-label="${DIAS[d]}, hasta" value="${E(t.hasta)}"><button type="button" class="t" data-quitar="dias.${d}.${i}">Quitar</button></div>`).join("") || `<span class="c">Cerrado</span>`}<p class="bad" id="mal-${d}">${E(mal)}</p><div><button type="button" class="t" style="padding:0" data-sumar="dias.${d}">Agregar horario</button></div></div></div>`; }).join("")}</div></section>
@@ -188,7 +188,7 @@ document.addEventListener("click", (e) => {
   else if (b.id === "tomar") void cargado().then((n) => { const xs = armar(n), notas = S.examen[S.modelo] ?? {}, faltan = xs.filter((x) => !notas[x.clave]); if (!faltan.length) S.examen[S.modelo] = {}; return tomar(faltan.length ? faltan : xs); });
   else if (caso) void cargado().then((n) => tomar(armar(n).filter((x) => x.clave === caso)));
   else if (b.id === "vacio") reemplazar(copia(FICHA_VACIA));
-  else if (b.id === "ejemplo") reemplazar(copia(EJEMPLO));
+  else if (b.dataset.ejemplo) reemplazar(copia(EJEMPLOS[Number(b.dataset.ejemplo)]));
   else if (b.id === "deshacer" && antes) { S.ficha = antes; antes = null; cambio(); void dibujar(); }
   else if (quitar) { const [o, k] = llegar(quitar); (o as unknown as unknown[]).splice(Number(k), 1); cambio(); void dibujar(); }
   else if (sumar) { const [o, k] = llegar(sumar); (o[k] as unknown[]).push(sumar === "servicios" ? copia(FICHA_VACIA.servicios[0]) : sumar === "saber" ? { pregunta: "", respuesta: "" } : { desde: "09:00", hasta: "18:00" }); cambio(); void dibujar(); }

@@ -135,8 +135,12 @@ async function enLaCompu() {
   ok("el agente usa los datos nuevos", /31\.000/.test(ult) && /Masaje/.test(ult) && !/Depilación/.test(ult));
   await p.click('nav a[href="#examen"]'); await p.waitForSelector(".caso");
   ok("con otros datos, el examen empieza de cero", (await p.locator(".puntos").count()) === 0);
-  await p.click('nav a[href="#negocio"]'); await p.waitForSelector("#c-nombre"); await p.click("#ejemplo"); await p.waitForSelector("#deshacer");
-  ok("vuelve al ejemplo", (await p.inputValue("#c-nombre")) === "Estética Alma");
+  await p.click('nav a[href="#negocio"]'); await p.waitForSelector("#c-nombre"); await p.click('[data-ejemplo="2"]'); await p.waitForSelector("#deshacer");
+  ok("cambia de rubro", (await p.inputValue("#c-rubro")) === "Taller mecánico");
+  await p.click('nav a[href="#charla"]'); await p.waitForSelector("#mt"); await mandar(p, "hola");
+  const taller = await p.evaluate(() => window.pedidos.at(-1).entrada[0].content);
+  ok("y al agente no le queda nada del rubro anterior", /Taller Los Robles \(Taller mecánico\)/.test(taller) && /65\.000/.test(taller) && !/Tratamiento|Atendida|facial|Spa </i.test(taller) && !(await p.innerText("#ms")).includes("LIMITE"));
+  await p.click('nav a[href="#negocio"]'); await p.waitForSelector("#deshacer");
   await p.click("#deshacer"); await p.waitForTimeout(50);
   ok("y se puede deshacer", (await p.inputValue("#c-nombre")).startsWith("Spa"));
   ok("sin errores en la compu", !errores.length, errores.join(" | "));

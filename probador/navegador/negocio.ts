@@ -15,7 +15,8 @@ export type Leido = Pick<Charla, "negocio" | "servicios" | "recursos" | "horario
 
 /** La ficha con la forma que el agente recibe en el CRM. */
 export function leer(f: Ficha): Leido {
-  const p = PLANTILLAS.estetica;
+  // Las mismas plantillas del CRM; un rubro que no tiene la suya arranca con la general.
+  const p = Object.values(PLANTILLAS).find((x) => x.rubro && x.rubro === f.rubro) ?? PLANTILLAS.vacia;
   return {
     negocio: { id: "prueba", nombre: f.nombre, rubro: f.rubro, info: f.info, zona: "America/Argentina/Buenos_Aires", agente_activo: true, tope_respuestas: 1000, paso_turnos_min: 30, anticipacion_min: 60 },
     servicios: f.servicios.filter((s) => s.nombre.trim()).map((s, i) => ({ id: `s${i}`, nombre: s.nombre.trim(), duracion_min: s.duracion, precio: s.precio, sena: s.sena, detalle: s.detalle, activo: true, recursos: [] })),

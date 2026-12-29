@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { huecos, recursos } from "@/lib/dominio/agenda";
 import { leerNegocio } from "@/lib/ia/atencion";
+import { armar } from "@/lib/ia/examen-charlas";
 import { dia } from "@/lib/fechas";
-import { EJEMPLO } from "../probador/ejemplo";
+import { EJEMPLOS } from "../probador/ejemplo";
 import { huecos as huecosDeLaPagina } from "../probador/navegador/agenda";
 import { abrirCon, leer } from "../probador/navegador/negocio";
 import { negocio } from "./base";
@@ -30,9 +31,14 @@ describe("la página de prueba", () => {
       expect((await huecos(c, { servicioId: ids[1], desde: en(0), hasta: en(13) })).length).toBeGreaterThan(10);
     });
   });
-  it("el ejemplo se puede usar sin cargar nada", async () => {
-    const n = leer(EJEMPLO);
-    expect(n.servicios.every((s) => (s.precio ?? 1) > 0 && s.duracion_min > 0)).toBe(true);
-    expect((await abrirCon(n)((c) => huecosDeLaPagina(c, { servicioId: n.servicios[0].id, desde: en(1), hasta: en(7) }))).length).toBeGreaterThan(20);
+  it.each(EJEMPLOS.map((x) => [x.rubro, x] as const))("el ejemplo de %s se puede usar sin cargar nada, y tiene su examen", async (_, ficha) => {
+    const n = leer(ficha), en7 = await abrirCon(n)((c) => huecosDeLaPagina(c, { servicioId: n.servicios[0].id, desde: en(1), hasta: en(7) }));
+    expect(ficha.dias).toHaveLength(7);
+    expect(n.servicios.every((s) => s.duracion_min > 0)).toBe(true);
+    expect(en7.length).toBeGreaterThan(20);
+    const casos = armar({ ...n, conLugar: n.servicios[0].id });
+    expect(casos.length).toBeGreaterThanOrEqual(14);
+    // Lo que se le enseñó y lo que está escrito se pregunta esperando que lo sepa, no que frene.
+    expect(casos.filter((x) => ["direccion", "pago"].includes(x.clave) && x.falta)).toEqual([]);
   });
 });

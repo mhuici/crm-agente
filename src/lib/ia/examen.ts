@@ -23,7 +23,7 @@ export interface EstadoExamen { /** El último que se pudo tomar. */ ultimo: Exa
 export const TOPE_EXAMENES = 5;
 const GUARDADOS = 20, A_LA_VEZ = 4, POR_CHARLA = 75_000, EN_TOTAL = 240_000, CORTADO = "6 minutes";
 /** Si cambia cómo se corrige, los exámenes de antes ya no valen. */
-const VERSION = 2;
+const VERSION = 3;
 
 /** Resume todo lo que hace que una respuesta esté bien o mal. Si algo de esto cambia, el examen quedó viejo. */
 export function huellaDe(n: Omit<Cargado, "conLugar">): string {
