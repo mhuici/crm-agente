@@ -9,7 +9,7 @@ export type Mensaje = Anthropic.Beta.Messages.BetaMessageParam;
 export type Respuesta = Anthropic.Beta.Messages.BetaMessage;
 export type Pedido = Parameters<Beta["create"]>[0] & { stream?: false };
 /** Quien contesta. En las pruebas se reemplaza por uno simulado. */
-export type Llamar = (p: Pedido) => Promise<Respuesta>;
+export type Llamar = (p: Pedido, o?: { signal?: AbortSignal }) => Promise<Respuesta>;
 
 export interface Herramienta<E extends z.ZodObject = z.ZodObject> {
   nombre: string;
@@ -25,11 +25,11 @@ export class SinIA extends ErrorNegocio {
 }
 
 let cliente: Anthropic | undefined;
-const llamarClaude: Llamar = async (p) => {
+export const llamarClaude: Llamar = async (p, o) => {
   if (!process.env.ANTHROPIC_API_KEY) throw new SinIA("ia_sin_clave", "Falta conectar la IA: cargá la clave de Claude.");
   cliente ??= new Anthropic({ timeout: 60_000, maxRetries: 2 });
   try {
-    return (await cliente.beta.messages.create(p)) as Respuesta;
+    return (await cliente.beta.messages.create(p, o)) as Respuesta;
   } catch (e) {
     if (e instanceof Anthropic.APIError) {
       console.error("Claude no contestó:", e.status, e.message);
@@ -46,7 +46,7 @@ export const modelos = { interno: () => process.env.MODELO_INTERNO || "claude-op
  * No abre transacciones: cada herramienta abre la suya, para no tener la base tomada mientras la IA piensa.
  */
 export async function correrAgente(d: {
-  agente: "interno" | "atencion"; negocioId: string; sistema: string; mensajes: Mensaje[]; herramientas: Herramienta[];
+  agente: "interno" | "atencion"; negocioId: string; /** `fijo` es lo que se repite igual entre pedidos: la IA lo guarda unos minutos y cobra mucho menos por releerlo. */ sistema: string | { fijo: string; cambia: string }; mensajes: Mensaje[]; herramientas: Herramienta[];
   esfuerzo?: "low" | "medium" | "high"; maxVueltas?: number; llamar?: Llamar;
   /** Corta antes de volver a llamar a la IA, por ejemplo si ya se pasó la charla a una persona. */
   cortar?: () => boolean;
@@ -54,11 +54,12 @@ export async function correrAgente(d: {
   const modelo = modelos[d.agente]();
   const llamar = d.llamar ?? llamarClaude;
   const mensajes = [...d.mensajes];
+  const system: Pedido["system"] = typeof d.sistema === "string" ? d.sistema : [{ type: "text", text: d.sistema.fijo, cache_control: { type: "ephemeral" } }, { type: "text", text: d.sistema.cambia }];
   const usadas: string[] = [];
   const tools = d.herramientas.map((h) => ({ name: h.nombre, description: h.descripcion, input_schema: z.toJSONSchema(h.esquema, { io: "input" }) as Anthropic.Beta.Messages.BetaTool.InputSchema }));
   for (let vuelta = 1; vuelta <= (d.maxVueltas ?? 8); vuelta++) {
     const r = await llamar({
-      model: modelo, max_tokens: 8000, system: d.sistema, messages: mensajes, tools,
+      model: modelo, max_tokens: 8000, system, messages: mensajes, tools,
       cache_control: { type: "ephemeral" }, output_config: { effort: d.esfuerzo ?? "medium" },
       // Si el modelo se niega por una falsa alarma, Anthropic reintenta con otro en la misma llamada. Haiku no lo admite.
       ...(modelo.startsWith("claude-haiku") ? {} : { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const }),

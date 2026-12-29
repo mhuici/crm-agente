@@ -4,24 +4,33 @@ import { notFound } from "next/navigation";
 import { abrir } from "@/lib/acceso";
 import { horarios, servicios } from "@/lib/dominio/agenda";
 import { verNegocio } from "@/lib/dominio/negocios";
+import { dudas, saberes } from "@/lib/dominio/saber";
+import { fechaCorta } from "@/lib/fechas";
 import { respuestasDelMes } from "@/lib/ia/atencion";
+import { reparos, verExamen } from "@/lib/ia/examen";
 import { Formulario } from "@/ui/Formulario";
 import { guardarInfo, guardarTope, prender } from "./acciones";
 import css from "./agente.module.css";
+import { Aprendido } from "./Aprendido";
+import { Dudas } from "./Dudas";
+import { Examen } from "./Examen";
 import { Probar } from "./Probar";
 
 export const metadata: Metadata = { title: "Agente" };
+/** El examen sigue corriendo después de contestar la acción, y para eso cuenta el tiempo de esta página. */
+export const maxDuration = 300;
 const numero = (n: number) => new Intl.NumberFormat("es-AR").format(n);
 
-export default async function PaginaAgente({ params }: PageProps<"/n/[negocio]/ajustes/agente">) {
-  const { negocio } = await params;
+export default async function PaginaAgente({ params, searchParams }: PageProps<"/n/[negocio]/ajustes/agente">) {
+  const { negocio } = await params, { pregunta } = await searchParams;
   const d = await abrir(negocio, async (c) => c.rol === "equipo" ? null : {
     n: await verNegocio(c), servicios: await servicios(c), horarios: (await horarios(c)).length, usadas: await respuestasDelMes(c),
+    dudas: await dudas(c), saberes: await saberes(c), examen: await verExamen(c),
     canales: (await c.q<{ n: number }>("select count(*) as n from canal where activo"))[0].n,
   });
   if (!d) notFound();
   const { n, usadas } = d, hayClave = !!process.env.ANTHROPIC_API_KEY, base = `/n/${negocio}/ajustes`;
-  const sinPrecio = d.servicios.filter((s) => s.precio === null).length, agotado = usadas >= n.tope_respuestas;
+  const sinPrecio = d.servicios.filter((s) => s.precio === null).length, agotado = usadas >= n.tope_respuestas, reparo = reparos(d.examen);
 
   const falta: [string, React.ReactNode][] = [];
   if (!hayClave) falta.push(["ia", <><strong>Conectar la IA.</strong> Sin la clave de Claude el agente no puede contestar ni probarse. La carga quien instaló el CRM.</>]);
@@ -40,14 +49,25 @@ export default async function PaginaAgente({ params }: PageProps<"/n/[negocio]/a
           : "Los mensajes de tus clientes los contesta tu equipo. Probalo más abajo y prendelo cuando te guste cómo contesta."}</p>
         {n.agente_activo && !hayClave && <p className="error">Está prendido, pero falta conectar la IA: todas las charlas le quedan al equipo.</p>}
         {n.agente_activo && agotado && <p className="error">Llegó al tope de este mes y dejó de contestar. Subilo más abajo o esperá al mes que viene.</p>}
-        <Formulario key={String(n.agente_activo)} accion={prender.bind(null, negocio, !n.agente_activo)} boton={n.agente_activo ? "Apagarlo" : "Prenderlo"} />
+        {n.agente_activo && reparo.length > 0 && !d.examen.enCurso && <p>{reparo.join(" ")} <a href="#examen">Ir al examen</a></p>}
+        <Formulario key={`${n.agente_activo} ${reparo.join()}`} accion={prender.bind(null, negocio, !n.agente_activo)} boton={n.agente_activo ? "Apagarlo" : "Prenderlo"}>
+          {!n.agente_activo && reparo.length > 0 && hayClave && <div className={css.reparos}>
+            <p><strong>{d.examen.enCurso ? "Está haciendo el examen: esperá a ver cómo le va." : "Antes de prenderlo, fijate:"}</strong></p>
+            {!d.examen.enCurso && <ul>{reparo.map((x) => <li key={x}>{x}</li>)}</ul>}
+            <p><a href="#examen">Ir al examen</a></p>
+            <label className="linea"><input type="checkbox" name="entiendo" value="si" />Entiendo y quiero prenderlo igual</label>
+          </div>}
+        </Formulario>
       </section>
 
       {falta.length > 0 && <section className="pila"><h2>Para que conteste bien, falta</h2><ul className={css.falta}>{falta.map(([k, t]) => <li key={k}>{t}</li>)}</ul></section>}
 
+      <Dudas negocio={negocio} dudas={d.dudas.map((x) => ({ ...x, cuando: fechaCorta(x.ultima, n.zona) }))} />
+      <Aprendido negocio={negocio} saberes={d.saberes} pregunta={typeof pregunta === "string" ? pregunta.slice(0, 300) : ""} />
+
       <div className="columnas">
         <div className="pila amplia">
-          <section className="pila"><h2>Lo que sabe del negocio</h2>
+          <section className={`pila ${css.ancla}`} id="informacion"><h2>Lo que sabe del negocio</h2>
             <p>Escribilo como se lo contarías a alguien que empieza a atender hoy. Lo que no esté acá no lo inventa: lo pasa a una persona.</p>
             <details className={css.guia}><summary>Qué conviene escribir</summary>
               <ul>
@@ -77,6 +97,8 @@ export default async function PaginaAgente({ params }: PageProps<"/n/[negocio]/a
           {hayClave ? <Probar negocio={negocio} /> : <p className="zona">Para probarlo falta conectar la IA: cargar la clave de Claude donde está instalado el CRM.</p>}
         </section>
       </div>
+
+      <Examen negocio={negocio} zona={n.zona} e={d.examen} hayClave={hayClave} />
     </div>
   );
 }

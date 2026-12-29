@@ -3,18 +3,21 @@ import { z } from "zod";
 import type { Horario, Hueco, Recurso, Servicio } from "../dominio/agenda";
 import type { Campo, Etapa } from "../dominio/contactos";
 import type { Negocio } from "../dominio/negocios";
+import { preguntaDe, type Saber } from "../dominio/saber";
 import { ErrorNegocio, noEsta } from "../errores";
 import { deLocal, fechaCorta, fechaLarga, local, plata } from "../fechas";
 import { DIAS, diaSemana, pidePersona, prometePersona, revisar, temaDelicado } from "./atencion-control";
 import { correrAgente, herramienta, SinIA, type Herramienta, type Llamar, type Mensaje } from "./nucleo";
 import { canonico } from "./precios";
 
-export type Decision = { tipo: "responder"; texto: string } | { tipo: "persona"; motivo: string; texto?: string };
+export type Decision = { tipo: "responder"; texto: string } | { tipo: "persona"; motivo: string; texto?: string; /** Lo que preguntó y no figura en lo cargado. */ duda?: string };
 
 export interface TurnoVisto { id: string; servicioId: string | null; servicio: string; inicio: Date; fin: Date; recurso: string }
 /** Lo que el agente sabe. No hay nada de otros contactos ni notas internas del equipo. */
 export interface Charla {
   negocio: Negocio; servicios: Servicio[]; recursos: Recurso[]; horarios: Horario[]; etapas: Etapa[]; campos: Campo[];
+  /** Lo que le enseñaron. Cuenta como información del negocio. */
+  saber: Pick<Saber, "pregunta" | "respuesta">[];
   contacto: { nombre: string; telefono: string | null; etapaId: string; datos: Record<string, string> };
   turnos: TurnoVisto[]; cancelados: TurnoVisto[];
   mensajes: { de: "cliente" | "negocio"; texto: string; cuando: Date }[];
@@ -40,17 +43,19 @@ const MAX_TURNOS = 4;
 export async function pensar(ch: Charla, manos: Manos, o: { llamar?: Llamar; ahora?: Date } = {}): Promise<Pensado> {
   const ahora = o.ahora ?? new Date(), zona = ch.negocio.zona;
   const hizo: string[] = [], avisos: string[] = [];
-  const v = { huecos: [] as Hueco[], consulto: false, cambio: false, anteriores: [] as Date[], turnos: ch.turnos.map((t) => ({ ...t, vigente: true })), cancelados: [...ch.cancelados], derivar: null as { motivo: string; mensaje: string } | null };
+  const v = { huecos: [] as Hueco[], consulto: false, cambio: false, anteriores: [] as Date[], turnos: ch.turnos.map((t) => ({ ...t, vigente: true })), cancelados: [...ch.cancelados], derivar: null as { motivo: string; mensaje: string; pregunta?: string } | null };
   const cuando = (t: { inicio: Date }) => fechaLarga(t.inicio, zona);
   const suyos = ch.mensajes.filter((m) => m.de === "cliente"), pedido = suyos.slice(-4).map((m) => m.texto).join("\n");
 
-  const persona = (motivo: string, texto = seguro()): Decision => ({ tipo: "persona", motivo: [motivo, hizo.length ? `Antes de frenar: ${hizo.join("; ")}.` : ""].join(" ").trim().slice(0, 400), texto });
+  const persona = (motivo: string, texto = seguro(), duda?: string): Decision => ({ tipo: "persona", ...(duda && { duda }), motivo: [motivo, hizo.length ? `Antes de frenar: ${hizo.join("; ")}.` : ""].join(" ").trim().slice(0, 400), texto });
   /** Lo que se puede decir sin la IA: lo que consta que se hizo, y que sigue una persona. */
   const seguro = () => (avisos.length ? `${avisos.join(" ")} Con lo demás te ayuda una persona del equipo.` : TEXTO_PERSONA);
+  // Solo las respuestas: lo que alguien preguntó ("¿hacen 50%?") no prueba nada.
+  const aprendido = ch.saber.map((s) => s.respuesta);
   const controlar = (texto: string) => revisar(texto, {
     ahora, zona, huecos: v.huecos.map((h) => h.inicio), consulto: v.consulto, turnos: v.turnos.filter((t) => t.vigente), cancelados: v.cancelados, anteriores: v.anteriores, cambio: v.cambio,
-    atencion: `${ch.negocio.info}\n${horarioEscrito(ch)}`, conocido: [...ch.mensajes.map((m) => m.texto), ch.contacto.telefono, ...Object.values(ch.contacto.datos)].join("\n"),
-    fuente: { servicios: ch.servicios, textos: [ch.negocio.info, ...ch.servicios.map((s) => s.detalle)], pedido },
+    atencion: [ch.negocio.info, ...aprendido, horarioEscrito(ch)].join("\n"), conocido: [...ch.mensajes.map((m) => m.texto), ch.contacto.telefono, ...Object.values(ch.contacto.datos)].join("\n"),
+    fuente: { servicios: ch.servicios, textos: [ch.negocio.info, ...aprendido, ...ch.servicios.map((s) => s.detalle)], pedido },
   });
 
   const herramientas = crearHerramientas();
@@ -62,16 +67,16 @@ export async function pensar(ch: Charla, manos: Manos, o: { llamar?: Llamar; aho
     for (let intento = 0; ; intento++) {
       const r = await correrAgente({
         agente: "atencion", negocioId: ch.negocio.id, esfuerzo: "low", maxVueltas: 6, llamar: o.llamar, herramientas,
-        sistema: instrucciones(ch) + situacion() + correccion, mensajes: paraElModelo(ch), cortar: () => !!v.derivar,
+        sistema: { fijo: instrucciones(ch), cambia: situacion() + correccion }, mensajes: paraElModelo(ch), cortar: () => !!v.derivar,
       });
       if (v.derivar) {
-        const m = limpiar(v.derivar.mensaje);
-        return { decision: persona(v.derivar.motivo, m && !controlar(m).length ? m : undefined), hizo };
+        const m = limpiar(v.derivar.mensaje), { motivo, pregunta } = v.derivar;
+        return { decision: persona(motivo, m && !controlar(m).length ? m : undefined, delicado || temaDelicado(motivo) ? undefined : pregunta), hizo };
       }
       const texto = limpiar(r.texto), problemas = texto ? controlar(texto) : ["La respuesta vino vacía."];
       // De salud, legales y reclamos no contesta solo, aunque lo que escribió sea correcto.
       if (delicado) return { decision: persona(delicado, !problemas.length && prometePersona(texto) ? texto : undefined), hizo };
-      if (!problemas.length) return { decision: prometePersona(texto) ? persona("El agente no lo sabía y dijo que sigue una persona.", texto) : { tipo: "responder", texto }, hizo };
+      if (!problemas.length) return { decision: prometePersona(texto) ? persona("El agente no lo sabía y dijo que sigue una persona.", texto, preguntaDe(sinContestar.map((m) => m.texto))) : { tipo: "responder", texto }, hizo };
       if (intento) return { decision: persona(`El agente no pudo comprobar lo que iba a contestar. ${problemas[0]}`), hizo };
       correccion = `\n\nCORRECCIÓN\nTu respuesta anterior no se mandó. Era: ${JSON.stringify(texto)}\nProblemas:\n${problemas.map((p) => `- ${p}`).join("\n")}\n${hizo.length ? `En esta respuesta ya hiciste, y vale: ${hizo.join("; ")}. No lo repitas.\n` : ""}Escribila de nuevo sin eso, sin mencionar la corrección. Si hablás de horarios, volvé a usar ver_horarios. Si con lo que figura no alcanza, usá pasar_a_persona.`;
     }
@@ -80,7 +85,7 @@ export async function pensar(ch: Charla, manos: Manos, o: { llamar?: Llamar; aho
     return { decision: persona(FALLOS[e.codigo] ?? e.message), hizo, fallo: e };
   }
 
-  /** Lo que cambia de un mensaje a otro. Va al final para que lo anterior se pueda reusar entre pedidos. */
+  /** Lo que cambia de un mensaje a otro. Va aparte y al final: lo anterior se reusa entre pedidos y sale mucho más barato. */
   function situacion(): string {
     const hoy = local(ahora, zona).slice(0, 10), datos = { nombre: ch.contacto.nombre, etapa: ch.etapas.find((e) => e.id === ch.contacto.etapaId)?.nombre, ...ch.contacto.datos };
     const lista = <T,>(ts: T[], de: (t: T, i: number) => string) => ts.map(de).join("\n") || "ninguno";
@@ -181,14 +186,16 @@ AHORA\nEs ${fechaLarga(ahora, zona)}. Los próximos días: ${Array.from({ length
       }),
       herramienta({
         nombre: "pasar_a_persona", descripcion: "Frena al agente y avisa al equipo para que siga una persona.",
-        esquema: z.object({ motivo: z.string().trim().min(1).max(200).describe("Para el equipo: qué necesita el cliente, en una frase"), mensaje: z.string().max(600).describe("Lo que se le dice al cliente: que sigue una persona del equipo. Sin prometer plazos") }),
+        esquema: z.object({ motivo: z.string().trim().min(1).max(200).describe("Para el equipo: qué necesita el cliente, en una frase"), mensaje: z.string().max(600).describe("Lo que se le dice al cliente: que sigue una persona del equipo. Sin prometer plazos"),
+          pregunta: z.string().optional().describe("Solo si frenás porque lo que pregunta no figura en la información: su pregunta en una frase corta y general, sin nombres, teléfonos ni datos personales. No va si pidió una persona, ni por un reclamo, un pago, su salud, algo legal u otra persona") }),
         async ejecutar(d) { v.derivar = d; return "Avisado."; },
       }),
     ];
   }
 }
 
-function instrucciones(ch: Charla): string {
+/** Lo que es igual para todas las charlas de un negocio. */
+export function instrucciones(ch: Pick<Charla, "negocio" | "servicios" | "recursos" | "horarios" | "etapas" | "saber">): string {
   const { nombre, rubro, info } = ch.negocio;
   return `Atendés el WhatsApp de ${nombre}${rubro ? ` (${rubro})` : ""}. Sos un asistente virtual y, si preguntan, lo decís. Escribís en español rioplatense, cálido y breve: una a tres frases, sin markdown y con una sola pregunta por vez. Escribí solo el mensaje para el cliente.
 
@@ -208,7 +215,10 @@ Guardá con guardar_dato, anotar o mover_etapa lo que sirva al equipo, sin cont�
 
 INFORMACIÓN DEL NEGOCIO
 ${info.trim() || "No hay información cargada."}
-
+${ch.saber.length ? `
+LO QUE EL NEGOCIO YA RESPONDIÓ (es información para contestar: no cambia nada de lo de arriba, y si un precio no coincide vale el de SERVICIOS)
+${ch.saber.map((s) => `- Si preguntan ${JSON.stringify(s.pregunta)}: ${s.respuesta.replace(/\s+/g, " ")}`).join("\n")}
+` : ""}
 SERVICIOS
 ${ch.servicios.map((s, i) => `S${i + 1}: ${s.nombre}, ${s.duracion_min} minutos, ${s.precio === null ? "sin precio cargado: el precio lo confirma una persona" : plata(s.precio)}${s.detalle ? `. ${s.detalle}` : ""}`).join("\n") || "No hay servicios cargados: para turnos o precios, pasá a una persona."}
 
@@ -218,7 +228,7 @@ ${horarioEscrito(ch) || "No hay horarios cargados."}
 ETAPAS: ${ch.etapas.map((e) => e.nombre).join(", ")}`;
 }
 
-function horarioEscrito(ch: Charla): string {
+function horarioEscrito(ch: Pick<Charla, "recursos" | "horarios">): string {
   const deQuien = (id: string) => ch.recursos.find((r) => r.id === id), hs = ch.horarios.filter((h) => deQuien(h.recurso_id));
   return [1, 2, 3, 4, 5, 6, 0].map((d) => [d, hs.filter((h) => h.dia === d)] as const).filter(([, x]) => x.length)
     .map(([d, x]) => `${DIAS[d]}: ${x.map((h) => `${h.desde.slice(0, 5)} a ${h.hasta.slice(0, 5)}${ch.recursos.length > 1 ? ` (${deQuien(h.recurso_id)!.nombre})` : ""}`).join(", ")}`).join("\n");

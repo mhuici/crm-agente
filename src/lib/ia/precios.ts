@@ -148,7 +148,9 @@ function nombrados<S extends { nombre: string }>(servicios: S[], dichas: Set<str
 export function revisarPrecios(texto: string, f: Fuente): string[] {
   const t = canonico(texto), pedido = canonico(f.pedido), dichos = extraer(t).filter((d) => !negado(t, d.en));
   if (!dichos.length) return [];
-  const fuentes = f.textos.map(canonico), base = fuentes.flatMap((x) => x.split(corte)).flatMap((frase) => extraer(frase).map((d) => ({ ...d, frase }))), juntas = fuentes.join("\n");
+  // Lo que el negocio dice que no hace ("no hacemos 2x1") no prueba que lo haga.
+  const frases = f.textos.flatMap((x) => canonico(x).split(corte)), consta = (re: RegExp) => frases.some((x) => { const m = re.exec(x); return !!m && !negado(x, m.index); });
+  const base = frases.flatMap((frase) => extraer(frase).filter((d) => !negado(frase, d.en)).map((d) => ({ ...d, frase })));
   const problemas: string[] = [];
   const cita = (d: Dicho) => `«${d.texto.trim()}»`;
   const igual = (a: number, d: Monto) => Math.abs(a - d.valor) < 0.01 || (!!d.enMiles && a === d.valor * 1000);
@@ -163,7 +165,7 @@ export function revisarPrecios(texto: string, f: Fuente): string[] {
 
   for (const d of dichos) {
     if (d.tipo === "promo") {
-      const esta = base.some((b) => b.tipo === "promo" && b.clase === d.clase && (d.clase !== "nx" || b.texto.replace(/ /g, "") === d.texto.replace(/ /g, ""))) || HAY_PROMO[d.clase]?.test(juntas) || (d.clase === "gratis" && f.servicios.some((s) => s.precio === 0));
+      const esta = base.some((b) => b.tipo === "promo" && b.clase === d.clase && (d.clase !== "nx" || b.texto.replace(/ /g, "") === d.texto.replace(/ /g, ""))) || (HAY_PROMO[d.clase] && consta(HAY_PROMO[d.clase])) || (d.clase === "gratis" && f.servicios.some((s) => s.precio === 0));
       if (d.clase === "gratis") conCondicion(d, base.filter((b) => b.tipo === "promo" && b.clase === "gratis"));
       if (!esta) problemas.push(`${cita(d)} es una promoción o condición que no figura en la información del negocio.`);
     } else if (d.tipo === "porcentaje") {
@@ -171,7 +173,7 @@ export function revisarPrecios(texto: string, f: Fuente): string[] {
       conCondicion(d, figura);
       if (!figura.length) problemas.push(`${cita(d)} no figura en la información del negocio.`);
     } else if (d.tipo === "cuotas") {
-      const hasta = Math.max(0, ...[...juntas.matchAll(/hasta(?: en)? (\d{1,2}) (?:cuotas|pagos)/g)].map((m) => Number(m[1])));
+      const hasta = Math.max(0, ...frases.flatMap((x) => [...x.matchAll(/hasta(?: en)? (\d{1,2}) (?:cuotas|pagos)/g)].filter((m) => !negado(x, m.index)).map((m) => Number(m[1]))));
       if (d.valor > hasta && !base.some((b) => b.tipo === "cuotas" && b.valor === d.valor)) problemas.push(`${cita(d)} no figura en la información del negocio.`);
     } else {
       if (base.some((b) => b.tipo === "monto" && b.moneda === d.moneda && igual(b.valor, d))) continue;

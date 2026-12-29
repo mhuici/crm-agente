@@ -5,7 +5,8 @@ type Paso = string | { usa: [nombre: string, entrada: unknown][]; texto?: string
 export function guion(...pasos: (Paso | ((p: Pedido) => Paso))[]): Llamar & { pedidos: Pedido[] } {
   const pedidos: Pedido[] = [];
   const llamar = async (p: Pedido) => {
-    pedidos.push(structuredClone(p));
+    // Las instrucciones pueden ir en partes; para mirarlas alcanza con el texto.
+    pedidos.push(structuredClone({ ...p, system: typeof p.system === "string" ? p.system : p.system?.map((b) => b.text).join("") }));
     const x = pasos[pedidos.length - 1];
     if (x === undefined) throw new Error("El guion se quedó sin pasos");
     const s = typeof x === "function" ? x(p) : x;

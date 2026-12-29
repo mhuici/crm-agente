@@ -12,6 +12,7 @@
 .uso::-moz-progress-bar{background:var(--cob)}
 .uso[data-lleno]::-webkit-progress-value{background:var(--bad)}
 .uso[data-lleno]::-moz-progress-bar{background:var(--bad)}
+.curso .uso,.curso .uso::-webkit-progress-bar{background:var(--line)}
 .chat{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--zone)}
 .mensajes{height:min(480px,60dvh);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
 .mensajes:focus-visible{outline-offset:-3px}
@@ -29,3 +30,28 @@
 .escribir button{flex:none}
 .pie{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;justify-content:space-between;background:var(--bg);padding:0 12px}
 .pie:has(button),.pie:has(.error:not(:empty)){min-height:44px}
+
+/* La barra de arriba queda fija: sin esto tapa el título al que se salta. */
+.ancla{scroll-margin-top:72px}
+.reparos{display:grid;gap:4px;padding:10px 14px;border-left:3px solid var(--bad);background:var(--card);border-radius:0 8px 8px 0}
+.reparos ul{padding-left:20px}
+.dudas,.casos{list-style:none;display:grid;gap:12px}
+.dudas [data-pausado]{background:none;border-style:dashed}
+.aprendidas{grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr))}
+.respuesta{white-space:pre-wrap;overflow-wrap:anywhere}
+.botones{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.solo{justify-self:start}
+.adentro{padding-bottom:14px}
+.guia .adentro{padding-left:0}
+.guia .casos{gap:12px}
+.puntaje{font-size:22px}
+.casos{grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));align-items:start}
+.caso{display:grid;gap:8px;padding:12px 14px;border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:8px;background:var(--card);overflow-wrap:anywhere}
+.caso[data-nota=mal]{border-left-color:var(--bad)}
+.caso[data-nota=no_se_pudo]{border-left-color:var(--mut)}
+.nota{font-weight:600;color:var(--ok)}
+[data-nota=mal]>.nota{color:var(--bad)}
+[data-nota=no_se_pudo]>.nota{color:var(--mut)}
+.burbujas{display:grid;gap:8px;justify-items:start}
+.burbujas .globo{background:var(--bg)}
+.burbujas .pregunta{background:var(--zone)}

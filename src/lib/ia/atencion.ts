@@ -5,6 +5,7 @@ import { registrar } from "../dominio/acciones";
 import { cambiarEstadoTurno, horarios, huecos, recursos, reprogramar, reservar, servicios, turnosDe, verTurno, type Turno } from "../dominio/agenda";
 import { anotar, cambiarContacto, campos, etapas, moverContacto, verContacto } from "../dominio/contactos";
 import { verNegocio } from "../dominio/negocios";
+import { saberActivo } from "../dominio/saber";
 import { ErrorNegocio, noEsta } from "../errores";
 import { fechaLarga } from "../fechas";
 import { pensar, type Charla, type Decision, type Manos, type TurnoVisto } from "./atencion-cerebro";
@@ -13,8 +14,8 @@ import type { Llamar } from "./nucleo";
 export type { Decision };
 
 /** Lo que el agente sabe del negocio. Nada de contactos. */
-export async function leerNegocio(c: Ctx): Promise<Pick<Charla, "negocio" | "servicios" | "recursos" | "horarios" | "etapas" | "campos">> {
-  return { negocio: await verNegocio(c), servicios: await servicios(c), recursos: await recursos(c), horarios: await horarios(c), etapas: await etapas(c), campos: await campos(c) };
+export async function leerNegocio(c: Ctx): Promise<Pick<Charla, "negocio" | "servicios" | "recursos" | "horarios" | "etapas" | "campos" | "saber">> {
+  return { negocio: await verNegocio(c), servicios: await servicios(c), recursos: await recursos(c), horarios: await horarios(c), etapas: await etapas(c), campos: await campos(c), saber: await saberActivo(c) };
 }
 /** Respuestas del agente en el mes, en la zona del negocio. Las que no salieron no cuentan. */
 export const respuestasDelMes = async (c: Ctx) => (await c.q<{ n: number }>(
