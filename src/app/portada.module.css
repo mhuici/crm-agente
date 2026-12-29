@@ -1,0 +1,6 @@
+.mal{border-left:4px solid var(--cob)}
+.mal[data-urgente]{border-left-color:var(--bad)}
+.mal h3 a,.nombre a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-block:-8px;font-size:18px}
+.avisos{list-style:none}
+.avisos li{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px}
+.avisos a,.ia a,.estado a{display:inline-flex;align-items:center;min-height:44px}

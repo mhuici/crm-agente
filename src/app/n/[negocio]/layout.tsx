@@ -18,7 +18,7 @@ const IDEAS_ADMIN = ["Agregá una etapa después de ", "Agregá el dato Instagra
 export default async function Marco({ params, children }: LayoutProps<"/n/[negocio]">) {
   const { negocio } = await params;
   const { n, admin } = await abrir(negocio, async (c) => ({ n: await verNegocio(c), admin: administra(c.rol) }));
-  const items: [string, string][] = [["embudo", "Embudo"], ["contactos", "Contactos"], ["chats", "Chats"], ["agenda", "Agenda"], ["historial", "Historial"]];
+  const items: [string, string][] = [["resumen", "Resumen"], ["embudo", "Embudo"], ["contactos", "Contactos"], ["chats", "Chats"], ["agenda", "Agenda"], ["historial", "Historial"]];
   if (admin) items.push(["ajustes", "Ajustes"]);
   return (
     <>

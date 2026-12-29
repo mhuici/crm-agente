@@ -1,0 +1,14 @@
+.marco{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.tabla{border-collapse:collapse;width:100%;font-size:15px}
+.tabla :is(th,td){padding:10px 14px;text-align:right;vertical-align:top;border-bottom:1px solid var(--line)}
+.tabla thead th{font-weight:500;color:var(--mut);background:var(--zone)}
+.tabla :is(th:first-child,.modelo){text-align:left;overflow-wrap:anywhere}
+.tabla tbody th{font-weight:600}
+.tabla tbody tr:last-child>*{border-bottom:0}
+.volver,.tabla a{display:inline-flex;align-items:center;min-height:44px}
+.tabla a{margin-block:-10px}
+.tarea{max-width:760px}
+.pasos{padding-left:22px;display:grid;gap:8px}
+.pasos strong{overflow-wrap:anywhere}
+/* En el celular va lo que importa: cuánto gastó cada uno. */
+@media(max-width:719px){.extra{display:none}.tabla :is(th,td){padding-inline:10px}}

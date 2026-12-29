@@ -1,0 +1,17 @@
+.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.pasos{display:flex;gap:8px}
+.ahora{min-height:76px}
+.falta{padding-left:20px;display:grid}
+.falta li a{display:inline-flex;align-items:center;min-height:44px}
+.dato{display:flex;flex-direction:column}
+.dato h3{font-family:inherit;font-weight:500;color:var(--mut)}
+.valor{font:600 clamp(32px,5vw,40px)/1.1 var(--titulos);overflow-wrap:anywhere}
+.dato p a{display:inline-flex;align-items:center;min-height:44px}
+.dato details{font-size:14px;border-top:1px solid var(--line);margin:auto 0 -8px}
+.dato summary{cursor:pointer;display:flex;align-items:center;min-height:44px;color:var(--link)}
+.dato summary::before{content:"+";width:18px}
+.dato details[open] summary::before{content:"–"}
+.dato summary::-webkit-details-marker{display:none}
+.dato details p{padding-bottom:12px}
+.mandar{max-width:640px}
+.texto{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all}
