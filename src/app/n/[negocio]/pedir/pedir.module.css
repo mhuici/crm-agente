@@ -1,0 +1,23 @@
+/* Va sobre la franja cobalto, que es igual en claro y en oscuro. */
+.barra{display:grid;gap:10px}
+.barra :focus-visible{outline-color:#fff}
+.caja{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
+.caja input{background:#fff;color:#0b0f1c;border:0;min-height:52px;font-size:17px}
+.caja input::placeholder{color:#525a70}
+.caja button{background:#0b0f1c;border-color:#0b0f1c;color:#fff;font-weight:600;min-height:52px}
+.caja button:disabled{opacity:1;color:#c3cbe6}
+.sugerencias{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px;margin:-3px}
+.sugerencias button{flex:none;background:#2c56ea;border-color:#6d8bf5;color:#fff;font-size:14px}
+.barra>[role=status]:empty{margin-top:-10px}
+.salida{background:#0b2ba6;border-radius:6px;padding:12px 14px;display:grid;gap:8px;overflow-wrap:anywhere}
+.salida p{color:#fff;white-space:pre-wrap}
+.salida ul{padding-left:20px;display:grid;gap:2px}
+.deshecho{text-decoration:line-through;color:#c3cbe6}
+.trabajando{display:flex;align-items:center;gap:12px}
+.trabajando span{flex:none;width:18px;height:18px;border:3px solid #6d8bf5;border-top-color:#fff;border-radius:50%;animation:girar .9s linear infinite}
+.botones{display:flex;flex-wrap:wrap;gap:8px}
+.botones button{background:#fff;color:#0b0f1c;border-color:#fff}
+.botones button:last-child:not(:first-child){background:none;color:#fff;border-color:#6d8bf5}
+@keyframes girar{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.trabajando span{animation-duration:4s}}
+@media(max-width:700px){.sugerencias[data-embudo=false]{display:none}}
