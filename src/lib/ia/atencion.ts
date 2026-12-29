@@ -23,7 +23,8 @@ export async function leerNegocio(c: Ctx): Promise<Pick<Charla, "negocio" | "ser
 }
 /** Respuestas del agente en el mes, en la zona del negocio. Las que no salieron no cuentan. */
 export const respuestasDelMes = async (c: Ctx) => (await c.q<{ n: number }>(
-  `select count(*) as n from mensaje m join negocio g on g.id = m.negocio_id where m.autor = 'agente' and m.estado <> 'fallido' and m.creado_en >= date_trunc('month', now() at time zone g.zona) at time zone g.zona`))[0].n;
+  // El comienzo del mes se saca primero: así busca por fecha y no repasa todos los mensajes.
+  `select count(*) as n from mensaje where autor = 'agente' and estado <> 'fallido' and creado_en >= (select date_trunc('month', now() at time zone zona) at time zone zona from negocio where id = app_negocio())`))[0].n;
 
 const NO_LEE: [RegExp, que: string, texto: string][] = [
   [/audio|voz|voice/i, "un audio", "Recibimos tu audio. Lo escucha una persona del equipo y te contesta."],
@@ -60,6 +61,9 @@ export async function pensarRespuesta(negocioId: string, conversacionId: string,
     }
 
     const k = await verContacto(c, conv.contacto_id), turnos = (await turnosDe(c, k.id)).filter((t) => t.inicio > new Date()).reverse();
+    // Se cortó entre guardar el lugar y tener el enlace: no hay cómo confirmarlo, y eso no queda a criterio de la IA.
+    const trunco = turnos.find((t) => t.estado === "retenido" && sigueEnPie(t) && t.sena?.estado === "pendiente" && !t.sena.enlace);
+    if (trunco) return { decision: { tipo: "persona", motivo: `El lugar para ${trunco.titulo}, ${fechaLarga(trunco.inicio, n.negocio.zona)}, quedó guardado sin el enlace de la seña. Confirmalo o soltalo desde la Agenda.`, texto: "Ahora no puedo generar el enlace para la seña, así que el turno todavía no está confirmado. Te va a contestar una persona del equipo para seguir." } };
     return {
       contactoId: k.id,
       charla: {

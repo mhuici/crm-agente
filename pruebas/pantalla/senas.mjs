@@ -108,6 +108,12 @@ try {
   const deBea = p.getByRole("group", { name: "Turnos por hora" }).getByRole("button", { name: /Bea Prueba/ });
   await deBea.click(); await boton("Cobrada a mano", ventana).click(); await p.getByText("seña cobrada, el turno quedó reservado").waitFor(); await deBea.click(); await ventana.getByText("cobrada a mano").waitFor(); ver(true, "se puede marcar cobrada a mano"); await p.keyboard.press("Escape");
   await hasta(() => new Date(mp.preferencias.at(-1).expiration_date_to) <= new Date(), "el enlace deja de servir");
+  // Paga justo mientras alguien tiene el turno abierto para soltarlo
+  await sacar("Fer Prueba", "11:00", true); await boton("Guardar turno", ventana).click(); await p.getByText("falta la seña: Fer Prueba").waitFor();
+  const deFer = p.getByRole("group", { name: "Turnos por hora" }).getByRole("button", { name: /Fer Prueba/ }), [{ id: deFerCobro, turno_id: deFerTurno }] = await sql("select b.id, b.turno_id from cobro b join contacto k on k.id = b.contacto_id where b.negocio_id = $1 and k.nombre = 'Fer Prueba'", [id]);
+  await deFer.click(); await aviso_(mp.paga(deFerCobro, 10000)); await boton("Soltar el lugar", ventana).click(); await p.getByText("recién entró la seña de ese turno").waitFor(); await foto(p, "12b-recien-pago");
+  ver((await sql("select estado from turno where id = $1", [deFerTurno]))[0].estado === "reservado", "si se pagó mientras tanto, no lo suelta");
+  await deFer.click(); await ventana.getByText("paga por Mercado Pago").waitFor(); ver(true, "y la pantalla ya lo muestra pago"); await p.keyboard.press("Escape"); await sql("update turno set estado = 'cancelado' where id = $1", [deFerTurno]);
   await sacar("Caro Prueba", "11:00", true); await boton("Guardar turno", ventana).click(); await p.getByText("falta la seña: Caro Prueba").waitFor();
   const deCaro = p.getByRole("group", { name: "Turnos por hora" }).getByRole("button", { name: /Caro Prueba/ });
   await sql("update turno set vence_en = now() - interval '1 minute' where negocio_id = $1 and estado = 'retenido'", [id]); await ir(`/agenda?dia=${lunes}`); ver((await deCaro.getAttribute("aria-label")).includes("Venció la espera"), "el que venció se ve"); await deCaro.click(); await angosto("turno vencido", "13-vencido");

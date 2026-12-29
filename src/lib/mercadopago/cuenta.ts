@@ -51,6 +51,15 @@ export async function guardarEspera(c: Ctx, minutos: number): Promise<void> {
   if (!(await c.q("update cuenta_cobro set minutos_espera = $1 returning 1", [minutos])).length) throw new ErrorNegocio("sin_cobros", "Primero conectá Mercado Pago.");
 }
 
+/** Cierra las señas de lugares ya soltados por las que nadie le pudo preguntar a Mercado Pago. Si el cliente llegó a tener el enlace, pudo haber pagado: queda una tarea. */
+export async function cerrarSinSaber(c: Ctx, porque: string, turnoId: string | null = null): Promise<void> {
+  const { zona } = await verNegocio(c);
+  const bs = await c.q<{ contacto_id: string; nombre: string; titulo: string; inicio: Date; monto: number; enlace: string | null }>(
+    `update cobro b set estado = 'vencido' from turno t join contacto k on k.id = t.contacto_id
+     where t.id = b.turno_id and t.estado = 'cancelado' and b.estado = 'pendiente' and b.revisar = '' and ($1::uuid is null or t.id = $1) returning t.contacto_id, k.nombre, t.titulo, t.inicio, b.monto, b.enlace`, [turnoId]);
+  for (const b of bs) if (b.enlace) await crearTarea(c, { texto: `Mirar en Mercado Pago si ${b.nombre} pagó la seña de ${plata(b.monto)} (${b.titulo}, ${fechaLarga(b.inicio, zona)}): ${porque}. El lugar ya se soltó.`, vence: new Date(), contactoId: b.contacto_id, origen: "atencion" });
+}
+
 /** Turnos que en este momento esperan la seña. */
 export const enEspera = async (c: Ctx) => (await c.q<{ n: number }>("select count(*) as n from turno where estado = 'retenido' and vence_en > now()"))[0].n;
 
@@ -77,6 +86,7 @@ export async function desconectar(abrir: Abrir): Promise<number> {
     }
     // Lo que ya había vencido se suelta acá: sin cuenta, nadie más le va a preguntar a Mercado Pago.
     await c.q("update turno set estado = 'cancelado', vence_en = null where estado = 'retenido'");
+    await cerrarSinSaber(c, "se desconectó la cuenta antes de saberlo");
     await c.q("update cobro set estado = 'vencido' where estado = 'pendiente'");
     await c.q("delete from cuenta_cobro");
     return ts.length;

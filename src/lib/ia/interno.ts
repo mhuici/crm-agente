@@ -312,7 +312,7 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
       if (!esUuid(e.turno)) throw new ErrorNegocio("no_esta", "Ese turno no existe. Buscá su id con ver_agenda.");
       const t = await verTurno(c, e.turno);
       if (t.estado !== "reservado" && t.estado !== "retenido") throw new ErrorNegocio("turno_cerrado", "Ese turno ya no está reservado.");
-      await cambiarEstadoTurno(c, t.id, "cancelado");
+      await cambiarEstadoTurno(c, t.id, "cancelado", t);
       const paga = t.sena?.estado === "pagado" ? `. Ya había pagado la seña de ${plata(t.sena.monto)}: si corresponde, devolvela desde Mercado Pago` : "";
       return { resumen: `Canceló el turno de ${t.contacto} (${t.titulo}) del ${cuando(t.inicio)}${paga}` };
     }),

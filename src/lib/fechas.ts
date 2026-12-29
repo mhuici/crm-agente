@@ -13,8 +13,10 @@ export function deLocal(s: string, zona = ZONA): Date {
   const pedido = Date.parse(`${s}:00Z`);
   if (Number.isNaN(pedido)) return new Date(NaN);
   let t = pedido;
-  for (let i = 0; i < 2; i++) t += pedido - Date.parse(`${local(new Date(t), zona)}:00Z`);
-  return new Date(t);
+  const falta = () => pedido - Date.parse(`${local(new Date(t), zona)}:00Z`);
+  for (let i = 0; i < 2; i++) t += falta();
+  // Una hora que no existe porque ese día se adelanta el reloj es la que sigue, como en la base. En Chile es la medianoche: el día empezaría el día anterior.
+  return new Date(t + Math.max(falta(), 0));
 }
 export const fechaLarga = (d: Date, zona = ZONA) => new Intl.DateTimeFormat("es-AR", { timeZone: zona, weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);
 export const fechaCorta = (d: Date, zona = ZONA) => new Intl.DateTimeFormat("es-AR", { timeZone: zona, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(d);

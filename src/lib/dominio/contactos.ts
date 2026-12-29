@@ -2,7 +2,9 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { esUuid, type Ctx } from "../base";
 import { ErrorNegocio, noEsta } from "../errores";
+import { fechaLarga, plata } from "../fechas";
 import { mostrarTelefono, normalizarTelefono } from "../telefono";
+import { crearTarea } from "./agenda";
 
 export interface Etapa { id: string; nombre: string; orden: number; tipo: "abierta" | "ganada" | "perdida" }
 export interface Campo { id: string; nombre: string; orden: number }
@@ -230,12 +232,16 @@ export async function borrarContacto(c: Ctx, id: string): Promise<void> {
   if (c.rol === "equipo") throw new ErrorNegocio("sin_permiso", "Borrar a una persona lo hace quien administra el negocio.");
   await c.q("select 1 from conversacion where contacto_id = $1 for update", [id]);
   await c.q("select 1 from turno where contacto_id = $1 order by id for update", [id]);
+  // Pagó por un turno que se borra: puede haber pagado recién, y quien borra no verlo.
+  const pagas = await c.q<{ monto: number; titulo: string; inicio: Date; zona: string; pago_id: string | null }>(
+    "select b.monto, b.pago_id, t.titulo, t.inicio, n.zona from cobro b join turno t on t.id = b.turno_id join negocio n on n.id = b.negocio_id where t.contacto_id = $1 and t.estado = 'reservado' and t.inicio > now() and b.estado = 'pagado'", [id]);
   // Lo cobrado queda para las cuentas, sin decir de quién era.
   await c.q("update cobro set contacto_id = null, turno_id = null, enlace = null, estado = case when estado = 'pendiente' then 'anulado' else estado end where contacto_id = $1 or turno_id in (select id from turno where contacto_id = $1)", [id]);
   await c.q("delete from mensaje where conversacion_id in (select id from conversacion where contacto_id = $1)", [id]);
   for (const t of ["duda", "conversacion", "seguimiento_hecho", "nota", "turno", "tarea"]) await c.q(`delete from ${t} where contacto_id = $1`, [id]);
   await c.q("delete from contacto where id = $1", [id]);
   await c.q("select olvidar_contacto($1, $2, $3, $4)", [id, k.nombre, k.telefono, k.correo]);
+  for (const p of pagas) await crearTarea(c, { texto: `Se borró a una persona con la seña paga: ${plata(p.monto)} (${p.titulo}, ${fechaLarga(p.inicio, p.zona)}). Si corresponde, devolvésela${p.pago_id ? ` desde Mercado Pago: operación ${p.pago_id}` : ""}.`, vence: new Date(), origen: "persona" });
 }
 
 export async function crearEtapa(c: Ctx, nombre: string, d: { tipo?: Etapa["tipo"]; despuesDe?: string } = {}): Promise<Etapa> {

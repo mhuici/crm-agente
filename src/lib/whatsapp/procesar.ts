@@ -66,7 +66,7 @@ async function mirar(c: Ctx, id: string): Promise<Mirada | undefined> {
   await c.q("select 1 from conversacion where id = $1 for update", [id]);
   return (await c.q<Mirada>(
     `select v.tomada_hasta::text as toma, v.atiende, n.agente_activo, v.responder_desde is not null as falta, ${ABIERTA} as abierta, u.externo_id,
-       (select count(*) from mensaje where conversacion_id = v.id and autor = 'cliente' and tipo <> 'reaccion') as mensajes
+       (select count(*) from mensaje where conversacion_id = v.id and autor in ('cliente', 'sistema') and tipo <> 'reaccion') as mensajes
      from conversacion v join negocio n on n.id = v.negocio_id
      left join lateral (select externo_id from mensaje where conversacion_id = v.id and autor = 'cliente' and tipo <> 'reaccion' order by creado_en desc, id limit 1) u on true
      where v.id = $1`, [id]))[0];
@@ -91,7 +91,7 @@ async function contestar(negocioId: string, id: string, toma: Toma, pensar: type
     const texto = d.texto?.trim() ?? "";
     if (d.tipo === "responder" && !texto) throw new ErrorNegocio("ia_vacia", "La IA contestó vacío.");
 
-    // Mientras pensaba pudo escribir el cliente, tomar la charla una persona o vencerse la reserva.
+    // Mientras pensaba pudo escribir el cliente, salir un mensaje automático (entró la seña), tomar la charla una persona o vencerse la reserva.
     const r = await conSistema(negocioId, async (c): Promise<Fin | { toma: string } | { mensajeId: string | null; falta: boolean }> => {
       const ahora = await revisar(c, id, toma.toma);
       if (typeof ahora === "string") return ahora;

@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { hacer, type Resultado } from "@/lib/acceso";
 import type { Ctx } from "@/lib/base";
-import { cambiarEstadoTurno, crearTarea, huecos, marcarTarea, reprogramar, reservar, verTurno, type Turno } from "@/lib/dominio/agenda";
+import { cambiarEstadoTurno, crearTarea, huecos, marcarTarea, reprogramar, reservar, type Turno, type Visto } from "@/lib/dominio/agenda";
 import { cobrarAMano, reservarConSena } from "@/lib/dominio/cobros";
 import { borrarContacto, buscarContactos, crearContacto } from "@/lib/dominio/contactos";
 import { verNegocio } from "@/lib/dominio/negocios";
@@ -79,10 +79,11 @@ export async function sacarTurno(id: string, d: FormData): Promise<Resultado<Gua
 export async function moverTurno(id: string, turnoId: string, d: FormData): Promise<Resultado<Guardado>> {
   return cambiar(id, async (c) => resumen(c, await reprogramar(c, turnoId, await instante(c, texto(d, "dia"), texto(d, "hora")), { recursoId: texto(d, "recurso") || undefined, aunqueNoEsteLibre: d.get("igual") === "si" })));
 }
-export async function marcarTurno(id: string, turnoId: string, estado: Turno["estado"]): Promise<Resultado<void>> {
-  const r = await cambiar(id, async (c) => { const antes = await verTurno(c, turnoId); await cambiarEstadoTurno(c, turnoId, estado); return antes.estado === "retenido"; });
-  if (!r.ok) return r;
-  if (r.valor) after(() => cerrarEnlace(id, turnoId));
+/** `visto`: el turno como estaba en la pantalla, que puede haber quedado vieja. */
+export async function marcarTurno(id: string, turnoId: string, estado: Turno["estado"], visto: Visto): Promise<Resultado<void>> {
+  const r = await cambiar(id, async (c) => { await cambiarEstadoTurno(c, turnoId, estado, visto); });
+  if (!r.ok) { revalidatePath(`/n/${id}/agenda`); return r; }
+  if (visto.estado === "retenido") after(() => cerrarEnlace(id, turnoId));
   return { ok: true, valor: undefined };
 }
 export async function cobradaAMano(id: string, turnoId: string): Promise<Resultado<void>> {
