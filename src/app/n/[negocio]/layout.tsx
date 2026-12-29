@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { abrir } from "@/lib/acceso";
+import { cuantasEsperan } from "@/lib/avisos/avisar";
 import { administra, LARGO_PEDIDO } from "@/lib/dominio/acciones";
 import { verNegocio } from "@/lib/dominio/negocios";
 import { Salir } from "@/ui/Acceso";
 import { Solapas } from "@/ui/Solapas";
+import { Esperando } from "./chats/Esperando";
 import { Pedir } from "./pedir/Pedir";
 
 export async function generateMetadata({ params }: LayoutProps<"/n/[negocio]">): Promise<Metadata> {
@@ -17,7 +19,7 @@ const IDEAS_ADMIN = ["Agregá una etapa después de ", "Agregá el dato Instagra
 
 export default async function Marco({ params, children }: LayoutProps<"/n/[negocio]">) {
   const { negocio } = await params;
-  const { n, admin } = await abrir(negocio, async (c) => ({ n: await verNegocio(c), admin: administra(c.rol) }));
+  const { n, admin, esperan } = await abrir(negocio, async (c) => ({ n: await verNegocio(c), admin: administra(c.rol), esperan: await cuantasEsperan(c) }));
   const items: [string, string][] = [["embudo", "Embudo"], ["contactos", "Contactos"], ["chats", "Chats"], ["agenda", "Agenda"], ["historial", "Historial"]];
   if (admin) items.push(["ajustes", "Ajustes"]);
   return (
@@ -26,7 +28,7 @@ export default async function Marco({ params, children }: LayoutProps<"/n/[negoc
         <div className="fila"><h1>{n.nombre}</h1><span className="fila"><Link href="/">Tus negocios</Link><Salir /></span></div>
         <Pedir key={negocio} negocio={negocio} largo={LARGO_PEDIDO} sugerencias={[...IDEAS, ...(admin ? IDEAS_ADMIN : [])]} />
       </div></header>
-      <Solapas base={`/n/${negocio}`} items={items} />
+      <Solapas base={`/n/${negocio}`} items={items} marcas={{ chats: <Esperando key={negocio} negocio={negocio} dato={{ esperan }} /> }} />
       <main className="ancho">{children}</main>
     </>
   );

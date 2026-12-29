@@ -97,7 +97,7 @@ Esos límites son de *Vercel Schedules*, que todavía está en beta: pueden camb
 
 ## Lo que todavía no hace
 
-- Los audios, fotos y archivos no se abren desde el CRM: se ve qué mandaron, y en las fotos el texto que las acompaña.
+- Los audios, fotos y archivos se ven y se bajan desde el CRM, pero el agente no los entiende, y a los 7 días WhatsApp los borra. Está explicado en [avisos.md](avisos.md).
 - No manda fotos ni archivos.
 - No importa los chats de antes de conectar el número.
 - Un solo número por negocio.

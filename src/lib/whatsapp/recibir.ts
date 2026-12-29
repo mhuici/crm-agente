@@ -6,6 +6,7 @@ import { ErrorNegocio } from "../errores";
 import { mostrarTelefono, normalizarTelefono } from "../telefono";
 import { guardarSaliente, pasarAPersona } from "./enviar";
 import { explicar } from "./meta";
+import type { Adjunto } from "./tipos";
 
 const Aviso = z.object({ entry: z.array(z.object({ changes: z.array(z.object({ field: z.string(), value: z.looseObject({ metadata: z.object({ phone_number_id: z.string() }) }) })) })) });
 type Dato = Record<string, unknown>;
@@ -74,6 +75,12 @@ export function describir(m: Dato): { tipo: string; texto: string } {
   }
 }
 
+/** Con qué pedirle después el archivo a WhatsApp. Null si no trae, o si el id no es de los que usa. */
+export function adjuntoDe(m: Dato): Adjunto | null {
+  const x = dato(m[String(m.type)]), id = texto(x.id, 201);
+  return ["audio", "image", "video", "sticker", "document"].includes(String(m.type)) && /^[\w-]{1,200}$/.test(id) ? { id, mime: texto(x.mime_type, 150), nombre: texto(x.filename, 200) } : null;
+}
+
 /** Solo la palabra suelta: "¿me dan de baja el turno?" es una consulta. */
 export const orden = (t: string) => /^[\s"'¡.]*(baja|stop)[\s"'!.]*$/i.test(t) ? "baja" : /^[\s"'¡.]*alta[\s"'!.]*$/i.test(t) ? "alta" : null;
 const CONFIRMACION = {
@@ -97,7 +104,7 @@ async function guardar(c: Ctx, canalId: string, m: Dato, perfil: string, i: numb
   // La hora de WhatsApp viene en segundos. Se le suma lo que tardó en llegar (menos de un segundo) para que los de un mismo segundo queden en orden.
   const ahora = Date.now(), enviado = Math.min(Number(m.timestamp) * 1000 || ahora, ahora);
   const cuando = new Date(Math.min(enviado + Math.min(ahora - enviado, 900) + Math.min(i, 99), ahora));
-  await c.q("insert into mensaje (negocio_id, conversacion_id, autor, tipo, texto, externo_id, creado_en) values ($1, $2, 'cliente', $3, $4, $5, $6)", [c.negocioId, v.id, d.tipo, d.texto, externo, cuando]);
+  await c.q("insert into mensaje (negocio_id, conversacion_id, autor, tipo, texto, externo_id, creado_en, adjunto) values ($1, $2, 'cliente', $3, $4, $5, $6, $7)", [c.negocioId, v.id, d.tipo, d.texto, externo, cuando, adjuntoDe(m)]);
   const contestar = cuenta && !confirma && v.atiende === "agente" && v.agente_activo;
   await c.q(
     `update conversacion set ultimo_en = (select max(creado_en) from mensaje where conversacion_id = $1), sin_leer = sin_leer + $3, ultimo_cliente_en = case when $4 then greatest(ultimo_cliente_en, $2) else ultimo_cliente_en end,

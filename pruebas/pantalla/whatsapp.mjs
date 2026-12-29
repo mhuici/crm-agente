@@ -69,7 +69,7 @@ try {
   await p.goto(`/n/${id}/chats`); await p.waitForLoadState("networkidle");
   ver((await p.locator("nav[aria-label=Charlas] li").first().textContent()).includes("Te necesita: Pide un descuento"), "la que necesita a alguien va primera");
   await p.getByRole("link", { name: /Alguien más/ }).click(); await p.getByText("El agente frenó.").waitFor();
-  ver((await cuerpo()).includes("Todavía no se puede abrir desde el CRM"), "aclara que el audio no se abre"); await foto(p, "07-freno");
+  ver((await cuerpo()).includes("Este no se puede abrir desde el CRM"), "aclara que un audio que llegó sin archivo no se abre"); await foto(p, "07-freno");
   await p.getByRole("button", { name: "Devolver al agente" }).click(); await p.getByText(/El agente está por contestar|Atiende el agente/).waitFor(); ver(true, "se devuelve al agente");
   await p.getByRole("button", { name: "Atender yo" }).click(); await p.getByText("Atiende una persona. El agente no contesta").waitFor(); ver(true, "se toma la charla");
 

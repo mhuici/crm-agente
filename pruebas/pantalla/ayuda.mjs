@@ -19,7 +19,7 @@ export async function persona(navegador, { nombre = "Prueba", implementa = false
   const ctx = await navegador.newContext({ viewport: { width: ancho, height: 850 }, baseURL: BASE, locale: "es-AR" });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => ver(false, `error en la página: ${e.message}`));
-  p.on("console", (m) => { if (m.type() === "error" && !/status of (401|404|422|429)/.test(m.text())) ver(false, `consola: ${m.text().slice(0, 300)}`); });
+  p.on("console", (m) => { if (m.type() === "error" && !/status of (401|404|410|422|429)/.test(m.text())) ver(false, `consola: ${m.text().slice(0, 300)}`); });
   await p.goto(`/registro${siguiente ? `?siguiente=${encodeURIComponent(siguiente)}` : ""}`);
   await p.waitForLoadState("networkidle");
   await p.fill("[name=nombre]", nombre); await p.fill("[name=correo]", correo); await p.fill("[name=clave]", "una-clave-larga");

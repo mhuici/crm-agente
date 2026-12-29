@@ -28,10 +28,10 @@ export async function verContacto(c: Ctx, id: string, paraCambiar = false): Prom
 export const notas = (c: Ctx, contactoId: string) => c.q<Nota>("select id, texto, autor, creada_en from nota where contacto_id = $1 order by creada_en desc, id", [contactoId]);
 
 // Buscar "gomez" tiene que encontrar a "Gómez". $1: texto ya aplanado; $2: teléfono, si lo escrito puede ser uno.
-const BUSCA = `($1 = '' or strpos(lower(translate(nombre, 'áàâäãéèêëíìîïóòôöõúùûüñçÁÀÂÄÃÉÈÊËÍÌÎÏÓÒÔÖÕÚÙÛÜÑÇ', 'aaaaaeeeeiiiiooooouuuuncaaaaaeeeeiiiiooooouuuunc')), $1) > 0
+export const BUSCA = `($1 = '' or strpos(lower(translate(nombre, 'áàâäãéèêëíìîïóòôöõúùûüñçÁÀÂÄÃÉÈÊËÍÌÎÏÓÒÔÖÕÚÙÛÜÑÇ', 'aaaaaeeeeiiiiooooouuuuncaaaaaeeeeiiiiooooouuuunc')), $1) > 0
   or strpos(lower(coalesce(correo, '')), $1) > 0 or (length($2) >= 4 and strpos(coalesce(telefono, ''), $2) > 0))`;
 const aplanar = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-function buscado(texto: string | undefined): [string, string] {
+export function buscado(texto: string | undefined): [string, string] {
   const t = limpiar(texto ?? "", 100);
   return [aplanar(t), /[^\d\s()+.-]/.test(t) ? "" : normalizarTelefono(t) ?? t.replace(/\D/g, "").replace(/^0+/, "")];
 }
