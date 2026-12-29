@@ -205,7 +205,7 @@ it("la tarea programada pide la clave", async () => {
   for (const a of [undefined, "Bearer undefined", "Bearer "]) expect((await pedir(a)).status).toBe(401);
   process.env.CRON_SECRET = clave;
   const r = await pedir(`Bearer ${clave}`);
-  expect([r.status, Object.keys(await r.json())]).toEqual([200, ["contestadas", "sin_confirmar", "seguimientos", "fallas"]]);
+  expect([r.status, Object.keys(await r.json())]).toEqual([200, ["contestadas", "sin_confirmar", "seguimientos", "senas_vencidas", "fallas"]]);
 });
 
 it("retoma lo que quedó colgado, y lo que falló demasiado lo pasa a una persona", async () => {

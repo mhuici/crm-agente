@@ -3,10 +3,12 @@ import { randomUUID } from "node:crypto";
 import { conSistema, type Ctx } from "../base";
 import { registrar } from "../dominio/acciones";
 import { cambiarEstadoTurno, horarios, huecos, recursos, reprogramar, reservar, servicios, turnosDe, verTurno, type Turno } from "../dominio/agenda";
+import { reservarConSena, verCuenta } from "../dominio/cobros";
 import { anotar, cambiarContacto, campos, etapas, moverContacto, verContacto } from "../dominio/contactos";
 import { verNegocio } from "../dominio/negocios";
 import { ErrorNegocio, noEsta } from "../errores";
-import { fechaLarga } from "../fechas";
+import { fechaLarga, plata } from "../fechas";
+import { cerrarEnlace, pedirEnlace } from "../mercadopago/cobrar";
 import { pensar, type Charla, type Decision, type Manos, type TurnoVisto } from "./atencion-cerebro";
 import type { Llamar } from "./nucleo";
 
@@ -14,7 +16,9 @@ export type { Decision };
 
 /** Lo que el agente sabe del negocio. Nada de contactos. */
 export async function leerNegocio(c: Ctx): Promise<Pick<Charla, "negocio" | "servicios" | "recursos" | "horarios" | "etapas" | "campos">> {
-  return { negocio: await verNegocio(c), servicios: await servicios(c), recursos: await recursos(c), horarios: await horarios(c), etapas: await etapas(c), campos: await campos(c) };
+  // Sin Mercado Pago conectado no hay cómo cobrarla: el agente reserva como si no hubiera seña.
+  const cobra = !!(await verCuenta(c)), ss = (await servicios(c)).map((s) => (cobra ? s : { ...s, sena: null }));
+  return { negocio: await verNegocio(c), servicios: ss, recursos: await recursos(c), horarios: await horarios(c), etapas: await etapas(c), campos: await campos(c) };
 }
 /** Respuestas del agente en el mes, en la zona del negocio. Las que no salieron no cuentan. */
 export const respuestasDelMes = async (c: Ctx) => (await c.q<{ n: number }>(
@@ -60,7 +64,7 @@ export async function pensarRespuesta(negocioId: string, conversacionId: string,
       charla: {
         ...n,
         contacto: { nombre: k.nombre, telefono: k.telefono, etapaId: k.etapa_id, datos: Object.fromEntries(n.campos.filter((x) => k.datos[x.id]).map((x) => [x.nombre, k.datos[x.id]])) },
-        turnos: turnos.filter((t) => t.estado === "reservado").map(visto), cancelados: turnos.filter((t) => t.estado === "cancelado").map(visto),
+        turnos: turnos.filter(sigueEnPie).map(visto), cancelados: turnos.filter((t) => t.estado === "cancelado").map(visto),
         mensajes: mensajes.map((m) => ({ de: m.autor === "cliente" ? "cliente" : "negocio", texto: m.texto, cuando: m.creado_en })),
       },
     };
@@ -69,7 +73,11 @@ export async function pensarRespuesta(negocioId: string, conversacionId: string,
   return (await pensar(leido.charla, manosDelContacto(negocioId, conversacionId, leido.contactoId), o)).decision;
 }
 
-const visto = (t: Turno): TurnoVisto => ({ id: t.id, servicioId: t.servicio_id, servicio: t.titulo, inicio: t.inicio, fin: t.fin, recurso: t.recurso });
+const sigueEnPie = (t: Turno) => t.estado === "reservado" || (t.estado === "retenido" && t.vence_en! > new Date());
+const visto = (t: Turno): TurnoVisto => ({
+  id: t.id, servicioId: t.servicio_id, servicio: t.titulo, inicio: t.inicio, fin: t.fin, recurso: t.recurso,
+  ...(t.sena && (t.estado === "retenido" || t.sena.estado === "pagado") && { sena: { monto: t.sena.monto, pagada: t.estado !== "retenido", enlace: t.sena.enlace ?? "", hasta: t.vence_en ?? t.inicio } }),
+});
 
 /** Las herramientas de verdad. Todo lo que cambian queda registrado junto, para poder deshacerlo. */
 function manosDelContacto(negocioId: string, conversacionId: string, contactoId: string): Manos {
@@ -84,26 +92,39 @@ function manosDelContacto(negocioId: string, conversacionId: string, contactoId:
     await c.q("select 1 from turno where id = $1 for update", [id]);
     const t = await verTurno(c, id);
     if (t.contacto_id !== contactoId) throw noEsta("Ese turno de este cliente");
-    if (t.estado !== "reservado" || t.inicio <= new Date()) throw new ErrorNegocio("turno_cerrado", "Ese turno ya pasó o ya no está reservado.");
+    if (!sigueEnPie(t) || t.inicio <= new Date()) throw new ErrorNegocio("turno_cerrado", "Ese turno ya pasó o ya no está reservado.");
     return t;
   };
   const quien = async (c: Ctx) => { const [k] = await c.q<{ nombre: string; zona: string }>("select k.nombre, n.zona from contacto k join negocio n on n.id = k.negocio_id where k.id = $1", [contactoId]); return { nombre: k.nombre, cuando: (d: Date) => fechaLarga(d, k.zona) }; };
 
   return {
     horarios: (f) => conSistema(negocioId, (c) => huecos(c, f)),
-    reservar: (f) => cambiar("reservar_turno", async (c) => {
-      const t = await reservar(c, { ...f, contactoId, origen: "atencion" }), k = await quien(c);
-      return { valor: visto(t), resumen: `Reservó ${t.titulo} para ${k.nombre}: ${k.cuando(t.inicio)}` };
-    }),
+    reservar: async (f) => {
+      const t = await cambiar("reservar_turno", async (c) => {
+        const conSena = !!(await verCuenta(c)) && !!(await servicios(c)).find((s) => s.id === f.servicioId)?.sena;
+        const t = await (conSena ? reservarConSena : reservar)(c, { ...f, contactoId, origen: "atencion" }), k = await quien(c);
+        return { valor: t, resumen: conSena ? `Le guardó el lugar a ${k.nombre} para ${t.titulo}, ${k.cuando(t.inicio)}, hasta que pague la seña de ${plata(t.sena!.monto)}` : `Reservó ${t.titulo} para ${k.nombre}: ${k.cuando(t.inicio)}` };
+      });
+      // El enlace se pide con la reserva ya guardada: nada de internet con la base tomada.
+      return visto(t.estado !== "retenido" ? t : await pedirEnlace(negocioId, t.id, (c) => registrar(c, { pedidoId, agente: "atencion", herramienta: "soltar_turno" }, async () => {
+        await cambiarEstadoTurno(c, t.id, "cancelado");
+        return { valor: undefined, resumen: "Soltó el lugar: no se pudo hacer el enlace de la seña" };
+      })));
+    },
     reprogramar: (id, inicio) => cambiar("reprogramar_turno", async (c) => {
       const antes = await suyo(c, id), t = await reprogramar(c, id, inicio), k = await quien(c);
       return { valor: visto(t), resumen: `Cambió el turno de ${k.nombre}: ${t.titulo}, del ${k.cuando(antes.inicio)} al ${k.cuando(t.inicio)}` };
     }),
-    cancelar: (id) => cambiar("cancelar_turno", async (c) => {
-      const t = await suyo(c, id), k = await quien(c);
-      await cambiarEstadoTurno(c, id, "cancelado");
-      return { valor: undefined, resumen: `Canceló el turno de ${k.nombre}: ${t.titulo}, ${k.cuando(t.inicio)}` };
-    }),
+    cancelar: async (id) => {
+      const esperaba = await cambiar("cancelar_turno", async (c) => {
+        const t = await suyo(c, id), k = await quien(c);
+        // Qué pasa con la plata lo decide una persona.
+        if (t.sena?.estado === "pagado") throw new ErrorNegocio("sena_paga", "Ese turno tiene la seña paga: lo tiene que cancelar una persona. Usá pasar_a_persona.");
+        await cambiarEstadoTurno(c, id, "cancelado");
+        return { valor: t.estado === "retenido", resumen: `Canceló el turno de ${k.nombre}: ${t.titulo}, ${k.cuando(t.inicio)}` };
+      });
+      if (esperaba) await cerrarEnlace(negocioId, id);
+    },
     anotar: (texto) => cambiar("anotar", async (c) => { await anotar(c, contactoId, texto, "atencion"); return { valor: undefined, resumen: `Anotó en ${(await quien(c)).nombre}: ${texto}` }; }),
     mover: (e) => cambiar("mover_etapa", async (c) => { await moverContacto(c, contactoId, e.id); return { valor: undefined, resumen: `Movió a ${(await quien(c)).nombre} a ${e.nombre}` }; }),
     guardar: (d) => cambiar("guardar_dato", async (c) => { await cambiarContacto(c, contactoId, d); return { valor: undefined, resumen: `Guardó un dato de ${(await quien(c)).nombre}: ${[d.nombre, d.correo, ...Object.values(d.datos ?? {})].filter(Boolean).join(", ")}` }; }),

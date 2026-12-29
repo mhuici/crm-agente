@@ -11,7 +11,7 @@ export type Dicho =
   | { tipo: "promo"; clase: string; texto: string; en: number };
 
 /** De dónde puede salir un precio. `pedido` es lo último que escribió el cliente: sirve para saber de qué servicio se habla, nunca como fuente. */
-export interface Fuente { servicios: { nombre: string; precio: number | null }[]; textos: string[]; pedido: string }
+export interface Fuente { servicios: { nombre: string; precio: number | null }[]; /** Señas que se piden: el servicio y su monto. */ senas?: { nombre: string; precio: number | null }[]; textos: string[]; pedido: string }
 
 // Sin prototipo: "constructor" es una palabra que puede aparecer en un chat.
 const tabla = (o: Record<string, number>): Record<string, number> => Object.assign(Object.create(null), o);
@@ -139,6 +139,10 @@ const palabras = (t: string) => new Set((t.match(/[a-z]{3,}|\d+/g) ?? []).filter
 const GENERICAS = new Set("descuento descuentos pesos menos promo promocion gratis gratuito gratuita cargo costo precio tenes tenemos hacemos sobre todo toda este esta para pago pagando abonando cliente clientes".split(" ").map(raiz));
 const corte = /[.!?](?=\s|$)|[¿¡\n;]/;
 
+const DE_UNA_SENA = String.raw`\b(?:sena|anticipo|adelanto)s?\b`;
+/** Dice que ese monto es una seña: "la seña es de $10.000", "$10.000 de seña". */
+const esSena = (t: string, d: Dicho) => new RegExp(String.raw`${DE_UNA_SENA}[^.;!?\n$\d]{0,50}(?:us|ar)?\$? ?$`).test(t.slice(0, d.en)) || new RegExp(String.raw`^[\d.,]+ ?(?:pesos )?(?:de|como|por|para|en concepto de)(?: la| una| tu)? ${DE_UNA_SENA}`).test(t.slice(d.en));
+
 /** Los servicios que se nombran enteros en unas palabras, y cuántas palabras coinciden de cada uno. */
 function nombrados<S extends { nombre: string }>(servicios: S[], dichas: Set<string>) {
   return servicios.map((s) => { const p = [...palabras(canonico(s.nombre))]; const n = p.filter((w) => dichas.has(w)).length; return { s, n, entero: p.length > 0 && n === p.length }; });
@@ -175,14 +179,19 @@ export function revisarPrecios(texto: string, f: Fuente): string[] {
       if (d.valor > hasta && !base.some((b) => b.tipo === "cuotas" && b.valor === d.valor)) problemas.push(`${cita(d)} no figura en la información del negocio.`);
     } else {
       if (base.some((b) => b.tipo === "monto" && b.moneda === d.moneda && igual(b.valor, d))) continue;
-      const duenios = d.moneda === "ARS" ? f.servicios.filter((s) => s.precio !== null && igual(s.precio, d)) : [];
-      const frase = fraseDe(d);
+      const frase = fraseDe(d), deSena = !!f.senas?.length && esSena(t, d);
+      // Una seña se controla contra las señas, y no contra los precios. Si el monto va suelto ("son $10.000"), alcanza con que se venga hablando de la seña y no de lo que sale.
+      const suelto = !deSena && !!f.senas?.some((s) => igual(s.precio!, d)) && d.moneda === "ARS" && new RegExp(DE_UNA_SENA).test(t) && !new RegExp(String.raw`\b(?:${VERBO}|precios?|valor|total)\b`).test(frase) && !f.servicios.some((s) => s.precio !== null && igual(s.precio, d));
+      const lista = deSena || suelto ? f.senas! : f.servicios, que = deSena || suelto ? "la seña" : "el precio";
+      const duenios = d.moneda === "ARS" ? lista.filter((s) => s.precio !== null && igual(s.precio, d)) : [];
       if (duenios.length) {
         // El monto existe, pero ¿es del servicio del que se está hablando?
-        const cerca = nombrados(f.servicios, palabras(frase)), hay = cerca.some((x) => x.entero) ? cerca : nombrados(f.servicios, new Set([...palabras(frase), ...palabras(pedido)]));
+        const cerca = nombrados(lista, palabras(frase)), hay = cerca.some((x) => x.entero) ? cerca : nombrados(lista, new Set([...palabras(frase), ...palabras(pedido)]));
         const mejor = Math.max(0, ...hay.filter((x) => x.entero).map((x) => x.n));
         if (!mejor || hay.some((x) => duenios.includes(x.s) && (x.entero || x.n > mejor))) continue;
-        problemas.push(`${cita(d)} es el precio de ${duenios.map((s) => s.nombre).join(" o ")}, y ahí se entiende que es de otro servicio.`);
+        problemas.push(`${cita(d)} es ${que} de ${duenios.map((s) => s.nombre).join(" o ")}, y ahí se entiende que es de otro servicio.`);
+      } else if (deSena) {
+        problemas.push(`${cita(d)} no es la seña de ningún servicio.`);
       } else if (d.moneda !== "ARS" || !(sumas(enCharla).some((n) => igual(n, d)) || veces(frase).some((n) => enCharla.some((p) => igual(p * n, d))))) {
         problemas.push(`${cita(d)} no figura en los precios ni en la información del negocio.`);
       }

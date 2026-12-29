@@ -7,7 +7,7 @@ import { tareas, turnosDe, type Turno } from "@/lib/dominio/agenda";
 import { campos, etapas, notas, verContacto, type Nota } from "@/lib/dominio/contactos";
 import { verNegocio } from "@/lib/dominio/negocios";
 import { ErrorNegocio } from "@/lib/errores";
-import { dia, fechaCorta } from "@/lib/fechas";
+import { dia, fechaCorta, plata } from "@/lib/fechas";
 import { mostrarTelefono } from "@/lib/telefono";
 import { Formulario } from "@/ui/Formulario";
 import { hace } from "../../embudo/mover";
@@ -54,7 +54,7 @@ export default async function Ficha({ params }: PageProps<"/n/[negocio]/contacto
               tareas={d.tt.map((t) => ({ id: t.id, texto: t.texto, cuando: fechaCorta(t.vence_en, zona), hecha: !!t.hecha_en, vencio: !t.hecha_en && t.vence_en < ahora }))} />
           </section>
           <section><h3>Turnos</h3>
-            {d.ts.length ? <ul className="lista">{d.ts.map((t) => <li key={t.id}><span>{fechaCorta(t.inicio, zona)}<br /><span className="chico">{t.titulo} · {t.recurso}</span></span><span className="chico">{ESTADO[t.estado]}</span></li>)}</ul>
+            {d.ts.length ? <ul className="lista">{d.ts.map((t) => <li key={t.id}><span>{fechaCorta(t.inicio, zona)}<br /><span className="chico">{t.titulo} · {t.recurso}</span></span><span className="chico">{t.estado === "retenido" && t.vence_en! <= ahora ? "Venció la espera de la seña" : ESTADO[t.estado]}{t.sena?.estado === "pagado" ? ` · seña paga, ${plata(t.sena.monto)}` : t.sena?.estado === "devuelto" ? " · seña devuelta" : ""}</span></li>)}</ul>
               : <p className="chico">No tiene turnos. Se reservan desde la Agenda.</p>}
           </section>
         </div>

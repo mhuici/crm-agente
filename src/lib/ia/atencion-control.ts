@@ -8,12 +8,15 @@ export interface Evidencia {
   atencion: string;
   /** Lo que devolvió ver_horarios en esta respuesta, y si se consultó la agenda. */
   huecos: Date[]; consulto: boolean;
-  turnos: { inicio: Date; fin: Date }[]; cancelados: { inicio: Date }[];
+  turnos: { inicio: Date; fin: Date; sena?: SenaVista }[]; cancelados: { inicio: Date }[];
   /** Horarios que tenían antes los turnos cambiados en esta respuesta. */
   anteriores: Date[]; cambio: boolean;
   /** Todo lo que se sabe del contacto y su charla: un teléfono o un enlace que no esté ahí ni en la información es inventado. */
   conocido: string;
 }
+
+/** La seña de un turno. Mientras no esté paga, el turno solo tiene el lugar guardado `hasta`, y se paga en `enlace`. */
+export interface SenaVista { monto: number; pagada: boolean; enlace: string; hasta: Date }
 
 interface Hora { en: number; fin: number; mins: number[]; texto: string; rango: boolean }
 interface Dia { en: number; es: (fecha: string) => boolean }
@@ -133,6 +136,8 @@ const CONDICION = /\b(?:si(?!,)|cuando|una vez|apenas|en cuanto|hasta que|antes 
 const PERSONA_FALSA = /\bsoy (?:una persona|un humano|human[oa]|de carne)\b|\bno soy (?:un |una )?(?:bot|robot|maquina|ia|inteligencia artificial|asistente virtual|programa)\b/;
 const PROMETE = /\b(?:te (?:paso|derivo|comunico|contacto) con|(?:lo|la|se lo|te lo) (?:consulto|averiguo|pregunto|chequeo) con|(?:consulto|averiguo|chequeo) con|le (?:aviso|paso|consulto) (?:a|al)|aviso al equipo)\b|\b(?:te|se)(?: lo| la)? (?:contesta|contestan|responde|escribe|escriben|llama|contacta|va a \w+|van a \w+|confirma)\b.{0,40}\b(?:persona|equipo|alguien)\b|\b(?:persona|equipo|alguien)\b.{0,40}\b(?:te|se)(?: lo| la)? (?:contesta|responde|escribe|llama|contacta|va a (?:contestar|responder|escribir|llamar|contactar|comunicar)|confirma)\b/;
 
+const PAGADO = /\b(?:recibimos|recibii|recibi|nos (?:llego|entro)|(?:ya )?(?:llego|entro|se acredito|quedo acreditad[oa]|esta acreditad[oa]|figura|impacto)|acreditamos|registramos|confirmamos) (?:bien |correctamente |ya )?(?:tu|el|la|su) (?:pago|sena|plata|transferencia|deposito)\b|(?<!\bcon (?:la |el |tu )?)\b(?:pago|sena|transferencia|deposito) (?:ya )?(?:(?:esta|fue|quedo|figura) )?(?:recibid|acreditad|confirmad|registrad|aprobad|pag|abonad)[oa]\b|\btu (?:pago|sena|transferencia) (?:ya )?(?:llego|entro|figura|se acredito)\b/;
+
 /** Dice que sigue una persona. Si no la avisó con la herramienta, hay que avisarla igual: si no, el cliente se queda esperando. */
 export const prometePersona = (texto: string) => frases(plano(texto)).some((f) => { const m = PROMETE.exec(f.t); return !!m && !f.pregunta && !CONDICION.test(f.t.slice(0, m.index)); });
 
@@ -141,10 +146,13 @@ export const pidePersona = (texto: string) => /\b(?:hablar|comunic\w+|pasa(?:me|
 
 /** Lo que la respuesta dice y no consta, explicado para la IA y para el equipo. Vacío: se puede mandar. */
 export function revisar(texto: string, e: Evidencia): string[] {
+  const esperan = e.turnos.filter((x) => x.sena && !x.sena.pagada);
+  texto = sinEnlaces(texto, esperan.map((x) => x.sena!.enlace));
   const t = plano(texto), hs = horas(t), ds = dias(t, e), problemas = revisarPrecios(texto, e.fuente);
   const l = (d: Date) => local(d, e.zona), min = (x: string) => Number(x.slice(11, 13)) * 60 + Number(x.slice(14));
-  const turnos = e.turnos.flatMap((x) => [l(x.inicio), l(x.fin)]), cancelados = e.cancelados.map((x) => l(x.inicio)), huecos = e.huecos.map(l);
-  const constan = [...huecos, ...turnos, ...cancelados, ...e.anteriores.map(l)];
+  const deTurnos = (xs: Evidencia["turnos"]) => xs.flatMap((x) => [l(x.inicio), l(x.fin)]);
+  const turnos = deTurnos(e.turnos.filter((x) => !esperan.includes(x))), guardados = deTurnos(esperan), cancelados = e.cancelados.map((x) => l(x.inicio)), huecos = e.huecos.map(l);
+  const constan = [...huecos, ...turnos, ...guardados, ...esperan.map((x) => l(x.sena!.hasta)), ...cancelados, ...e.anteriores.map(l)];
   const enAtencion = new Set([...canonico(e.atencion).matchAll(/(?<![\d.,$/:])(\d{1,2})(?:[:.]([0-5]\d))?(?![\d%]|[.,]\d)/g)].flatMap((m) => minutos([m[1], m[2]])));
   const delCliente = new Set(horas(plano(e.fuente.pedido)).flatMap((h) => h.mins));
   const dentro = <X extends { en: number }>(xs: X[], f: Frase) => xs.filter((x) => x.en >= f.en && x.en < f.en + f.t.length);
@@ -169,7 +177,8 @@ export function revisar(texto: string, e: Evidencia): string[] {
     const cita = `«${f.t.trim().slice(0, 120)}»`;
     if (dice(CANCELO)) { if (!alguno(cancelados)) problemas.push(`${cita} da por cancelado un turno que no se canceló.`); }
     else if (dice(CAMBIO)) { if (!alguno(turnos) || (!e.cambio && !sueltas.length)) problemas.push(`${cita} da por cambiado un turno que no se cambió.`); }
-    else if (dice(RESERVO) || (sueltas.length > 0 && dice(/\b(?:te esper(?:o|amos)|nos vemos)\b/))) { if (!alguno(turnos) || !sueltas.every((h) => es(h, turnos))) problemas.push(`${cita} da por reservado un turno que no está en la agenda.`); }
+    else if (dice(RESERVO) || (sueltas.length > 0 && dice(/\b(?:te esper(?:o|amos)|nos vemos)\b/))) { if (!alguno(turnos) || !sueltas.every((h) => es(h, turnos))) problemas.push(alguno(guardados) ? `${cita} da por reservado un turno que todavía espera la seña. Decí que le guardás el lugar y que se confirma cuando entra la seña.` : `${cita} da por reservado un turno que no está en la agenda.`); }
+    if (dice(PAGADO) && !e.turnos.some((x) => x.sena?.pagada)) problemas.push(`${cita} da por recibido un pago que no figura.`);
 
     // 2. Nombra horas: tienen que constar.
     for (const h of suyas) {
@@ -192,15 +201,22 @@ export function revisar(texto: string, e: Evidencia): string[] {
   }
 
   if (PERSONA_FALSA.test(t)) problemas.push("Dice que es una persona, y es un asistente virtual.");
-  problemas.push(...inventados(texto, [...e.fuente.textos, e.atencion, e.conocido].join("\n")));
+  problemas.push(...inventados(texto, [...e.fuente.textos, e.atencion, e.conocido].join("\n"), e.fuente.textos.join("\n")));
   if (texto.length > 3000) problemas.push("Es demasiado largo para un chat.");
   return [...new Set(problemas)];
 }
 
-/** Teléfonos, enlaces, correos y alias que no figuran en ningún lado. */
-function inventados(texto: string, conocido: string): string[] {
-  const k = conocido.toLowerCase(), cifras = k.replace(/[^\d\n]/g, "");
-  const sueltos = [...texto.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)[^\s)]+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|app|link|me|ar|store|shop)\b(?:\/[^\s)]*)?|(?<=\balias:? )(?!que\b|para\b|es\b|del?\b)[\w.-]{6,}/gi)].map((m) => m[0].replace(/[.,]+$/, "")).filter((x) => !k.includes(x.toLowerCase()));
+/** Saca los enlaces de pago que se pueden mandar: tienen que estar enteros y solos. Uno cambiado en una letra se queda, y se controla como cualquier otro. */
+function sinEnlaces(texto: string, enlaces: string[]): string {
+  for (const x of enlaces) if (x) texto = texto.split(new RegExp(String.raw`(?<=^|[\s(:"«])${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?=[.,;:!?)"»]*(?:\s|$))`)).join("el enlace");
+  return texto;
+}
+const DE_PAGO = /mercado ?(?:pago|libre)|mpago|pref_id|checkout/i;
+
+/** Teléfonos, enlaces, correos y alias que no figuran en ningún lado. Un enlace para pagar que está en la charla tampoco vale: puede haber vencido, o ser del cliente. */
+function inventados(texto: string, conocido: string, delNegocio: string): string[] {
+  const k = conocido.toLowerCase(), propio = delNegocio.toLowerCase(), cifras = k.replace(/[^\d\n]/g, "");
+  const sueltos = [...texto.matchAll(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b(?:https?:\/\/|www\.)[^\s)]+|\b(?:[\w-]+\.)*mpago\.\w+[^\s)]*|\b[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|app|link|me|ar|store|shop)\b(?:\/[^\s)]*)?|(?<=\balias:? )(?!que\b|para\b|es\b|del?\b)[\w.-]{6,}/gi)].map((m) => m[0].replace(/[.,]+$/, "")).filter((x) => !(DE_PAGO.test(x) ? propio : k).includes(x.toLowerCase()));
   const numeros = [...texto.matchAll(/(?<![\d$])\+?\d(?:[ ().-]*\d){6,}/g)].map((m) => m[0]).filter((x) => !/^\d{1,3}(\.\d{3})+$/.test(x) && !cifras.includes(x.replace(/\D/g, "").slice(-7)));
   return [...sueltos, ...numeros].map((x) => `«${x}» no figura en la información del negocio.`);
 }

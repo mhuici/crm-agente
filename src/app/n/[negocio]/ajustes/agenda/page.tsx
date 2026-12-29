@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { abrir } from "@/lib/acceso";
 import { bloqueos, horarios, recursos, servicios } from "@/lib/dominio/agenda";
+import { verCuenta } from "@/lib/dominio/cobros";
 import { verNegocio } from "@/lib/dominio/negocios";
 import { dia, plata } from "@/lib/fechas";
 import { Formulario } from "@/ui/Formulario";
@@ -19,7 +20,7 @@ const ANTICIPACION: [number, string][] = [[0, "Hasta último momento"], [30, "30
 
 export default async function PaginaAjustesAgenda({ params }: PageProps<"/n/[negocio]/ajustes/agenda">) {
   const { negocio } = await params;
-  const { n, ss, rs, hs, bs } = await abrir(negocio, async (c) => ({ n: await verNegocio(c), ss: await servicios(c, false), rs: await recursos(c, false), hs: await horarios(c), bs: await bloqueos(c, { desde: new Date() }) }));
+  const { n, cobra, ss, rs, hs, bs } = await abrir(negocio, async (c) => ({ n: await verNegocio(c), cobra: !!(await verCuenta(c)), ss: await servicios(c, false), rs: await recursos(c, false), hs: await horarios(c), bs: await bloqueos(c, { desde: new Date() }) }));
   const bloqueados: BloqueoV[] = bs.map((b) => ({ id: b.id, motivo: b.motivo || "Bloqueado", quien: b.recurso ?? "Todo el negocio", cuando: cuando(b.inicio, b.fin, n.zona) }));
   const pasos = PASOS.includes(n.paso_turnos_min) ? PASOS : [...PASOS, n.paso_turnos_min].sort((a, b) => a - b);
   const antes = ANTICIPACION.some(([m]) => m === n.anticipacion_min) ? ANTICIPACION : [...ANTICIPACION, [n.anticipacion_min, `${n.anticipacion_min} minutos antes`] as [number, string]].sort((a, b) => a[0] - b[0]);
@@ -27,7 +28,7 @@ export default async function PaginaAjustesAgenda({ params }: PageProps<"/n/[neg
     <div className="columnas">
       <div className="pila amplia">
         <section className="pila" aria-labelledby="t-servicios"><h2 id="t-servicios">Servicios</h2>
-          <Servicios negocio={negocio} recursos={rs} servicios={ss.map((s) => ({ ...s, precio: escribirPrecio(s.precio), resumen: [`${s.duracion_min} min`, s.precio === null ? "sin precio" : plata(s.precio)].join(" · ") }))} />
+          <Servicios negocio={negocio} cobra={cobra} recursos={rs} servicios={ss.map((s) => ({ ...s, precio: escribirPrecio(s.precio), sena: escribirPrecio(s.sena ?? null), resumen: [`${s.duracion_min} min`, s.precio === null ? "sin precio" : plata(s.precio), ...(s.sena ? [`seña ${plata(s.sena)}`] : [])].join(" · ") }))} />
         </section>
         <section className="pila" aria-labelledby="t-atienden"><h2 id="t-atienden">Quién atiende</h2>
           <p className="chico">Una persona, un consultorio, un box: cada uno tiene su agenda y no puede tener dos turnos a la vez.</p>

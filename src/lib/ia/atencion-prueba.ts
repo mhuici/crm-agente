@@ -1,6 +1,7 @@
 import "server-only";
 import type { Ctx } from "../base";
 import { huecos } from "../dominio/agenda";
+import { verCuenta } from "../dominio/cobros";
 import { ErrorNegocio } from "../errores";
 import { local } from "../fechas";
 import { leerNegocio } from "./atencion";
@@ -17,10 +18,15 @@ type Virtual = TurnoVisto & { servicioId: string; recursoId: string; cancelado: 
  * reservar solo mira que el horario esté libre.
  */
 export async function probar(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T>, d: Prueba, o: { llamar?: Llamar } = {}): Promise<{ decision: Decision; hizo: string[]; turnos: TurnoDePrueba[] }> {
-  const n = await abrir(leerNegocio), ahora = new Date();
+  const n = await abrir(leerNegocio), espera = (await abrir(verCuenta))?.minutos_espera ?? 60, ahora = new Date();
+  /** La seña también se simula: el enlace no lleva a ningún lado y no se le pregunta nada a Mercado Pago. */
+  const sena = (servicioId: string, inicio: Date) => {
+    const monto = n.servicios.find((s) => s.id === servicioId)?.sena;
+    return monto ? { sena: { monto, pagada: false, enlace: "https://ejemplo.test/enlace-de-la-sena", hasta: new Date(Math.min(ahora.getTime() + espera * 6e4, inicio.getTime())) } } : {};
+  };
   const turnos = d.turnos.flatMap((t, i): Virtual[] => {
     const s = n.servicios.find((x) => x.id === t.servicioId), r = n.recursos.find((x) => x.id === t.recursoId), inicio = new Date(t.inicio);
-    return s && r && inicio > ahora ? [{ ...t, id: `prueba${i}`, servicio: s.nombre, recurso: r.nombre, inicio, fin: new Date(inicio.getTime() + s.duracion_min * 6e4) }] : [];
+    return s && r && inicio > ahora ? [{ ...t, id: `prueba${i}`, servicio: s.nombre, recurso: r.nombre, inicio, fin: new Date(inicio.getTime() + s.duracion_min * 6e4), ...sena(s.id, inicio) }] : [];
   });
   const libres: Manos["horarios"] = async (f) => (await abrir((c) => huecos(c, { ...f, excepto: undefined })))
     .filter((h) => !turnos.some((t) => !t.cancelado && t.id !== f.excepto && t.recursoId === h.recurso_id && t.inicio < h.fin && t.fin > h.inicio));
@@ -34,7 +40,7 @@ export async function probar(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T
   const manos: Manos = {
     horarios: libres,
     async reservar(f) {
-      const t: Virtual = { ...(await lugar(f)), id: `prueba${d.turnos.length + turnos.length}`, servicioId: f.servicioId, servicio: n.servicios.find((s) => s.id === f.servicioId)!.nombre, cancelado: false };
+      const t: Virtual = { ...(await lugar(f)), id: `prueba${d.turnos.length + turnos.length}`, servicioId: f.servicioId, servicio: n.servicios.find((s) => s.id === f.servicioId)!.nombre, cancelado: false, ...sena(f.servicioId, f.inicio) };
       turnos.push(t);
       return t;
     },

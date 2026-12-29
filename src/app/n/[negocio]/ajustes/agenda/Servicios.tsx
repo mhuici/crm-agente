@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import type { Recurso, Servicio } from "@/lib/dominio/agenda";
 import { Formulario } from "@/ui/Formulario";
@@ -6,9 +7,9 @@ import { guardarServicioAccion } from "./acciones";
 import { Pausar } from "./Pausar";
 import css from "./ajustes.module.css";
 
-type ServicioV = Omit<Servicio, "precio"> & { precio: string; resumen: string };
+type ServicioV = Omit<Servicio, "precio" | "sena"> & { precio: string; sena: string; resumen: string };
 
-export function Servicios({ negocio, servicios, recursos }: { negocio: string; servicios: ServicioV[]; recursos: Recurso[] }) {
+export function Servicios({ negocio, cobra, servicios, recursos }: { negocio: string; cobra: boolean; servicios: ServicioV[]; recursos: Recurso[] }) {
   const [abierto, setAbierto] = useState<string | null>(null);
   const nombres = (ids: string[]) => recursos.filter((r) => ids.includes(r.id)).map((r) => r.nombre).join(", ");
   const campos = (s?: ServicioV) => (
@@ -18,6 +19,8 @@ export function Servicios({ negocio, servicios, recursos }: { negocio: string; s
         <label>Minutos que dura<input name="duracion" type="number" inputMode="numeric" required min={5} max={1440} step={1} defaultValue={s?.duracion_min ?? 60} /></label>
         <label>Precio en pesos<input name="precio" inputMode="decimal" maxLength={20} defaultValue={s?.precio} placeholder="38.000" /></label>
       </div>
+      <label>Seña en pesos<input name="sena" inputMode="decimal" maxLength={20} defaultValue={s?.sena} placeholder="Sin seña" />
+        <span className="chico">Opcional. El turno se confirma cuando el cliente la paga.{cobra ? "" : <> Para que el agente la pida, conectá Mercado Pago en <Link href={`/n/${negocio}/ajustes/cobros`}>Cobros</Link>.</>}</span></label>
       <label>Detalle<textarea name="detalle" maxLength={1000} defaultValue={s?.detalle} placeholder="Qué incluye, cómo hay que venir. El agente lo usa para contestar." /></label>
       {recursos.length > 1 && <fieldset className={css.opciones}><legend>Quién lo hace</legend>
         {recursos.map((r) => <label key={r.id} className="linea"><input type="checkbox" name="recursos" value={r.id} defaultChecked={s?.recursos.includes(r.id)} />{r.nombre}{r.activo ? "" : " (en pausa)"}</label>)}

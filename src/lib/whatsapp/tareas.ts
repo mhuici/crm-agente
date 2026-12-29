@@ -1,11 +1,12 @@
 import "server-only";
 import { conSistema, suelta } from "../base";
+import { revisarVencidos } from "../mercadopago/cobrar";
 import { noSalio, procesar, type Opciones } from "./procesar";
 import { seguir } from "./seguimientos";
 
 /** Lo que hace la tarea programada: retoma lo que quedó colgado y hace los seguimientos. Se puede correr dos veces a la vez. */
 export async function ponerseAlDia(o: Opciones = {}, limite = 240_000) {
-  const hasta = Date.now() + limite, r = { contestadas: 0, sin_confirmar: 0, seguimientos: 0, fallas: 0 };
+  const hasta = Date.now() + limite, r = { contestadas: 0, sin_confirmar: 0, seguimientos: 0, senas_vencidas: 0, fallas: 0 };
   // Lo que falla en un negocio no frena a los demás.
   const cuidar = async (fn: () => Promise<void>) => { try { await fn(); } catch (e) { r.fallas++; console.error("Falló algo de la tarea programada:", e); } };
 
@@ -24,6 +25,11 @@ export async function ponerseAlDia(o: Opciones = {}, limite = 240_000) {
     r.sin_confirmar++;
     if (m.autor !== "persona") await noSalio(c, m.conversacion_id, error);
   }));
+
+  for (const { negocio_id } of await suelta<{ negocio_id: string }>("select * from negocios_con_senas_vencidas()")) {
+    if (Date.now() > hasta) break;
+    await cuidar(async () => { r.senas_vencidas += await revisarVencidos(negocio_id, hasta); });
+  }
 
   for (const { negocio_id } of await suelta<{ negocio_id: string }>("select * from negocios_con_seguimientos()")) {
     if (Date.now() > hasta) break;

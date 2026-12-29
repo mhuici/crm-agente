@@ -77,7 +77,7 @@ export async function tablero(c: Ctx, f: { texto?: string; ver?: Record<string, 
      cross join lateral (select * from contacto where negocio_id = e.negocio_id and etapa_id = e.id and ${BUSCA} order by actualizado_en desc, id limit coalesce(($3::jsonb ->> e.id::text)::int, $4)) k
      left join lateral (
        select * from (
-         select 'turno' as tipo, titulo as texto, inicio as cuando from turno where negocio_id = k.negocio_id and contacto_id = k.id and estado = 'reservado' and fin > now()
+         select 'turno' as tipo, titulo as texto, inicio as cuando from turno where negocio_id = k.negocio_id and contacto_id = k.id and estado in ('reservado', 'retenido') and fin > now()
          union all select 'tarea', texto, vence_en from tarea where negocio_id = k.negocio_id and contacto_id = k.id and hecha_en is null) x
        order by cuando limit 1) p on true
      order by k.actualizado_en desc, k.id`, [...b, JSON.stringify(limites), POR_COLUMNA]);
@@ -229,6 +229,7 @@ export async function borrarContacto(c: Ctx, id: string): Promise<void> {
   await verContacto(c, id, true);
   if (c.rol === "equipo") throw new ErrorNegocio("sin_permiso", "Borrar a una persona lo hace quien administra el negocio.");
   await c.q("select 1 from conversacion where contacto_id = $1 for update", [id]);
+  await c.q("select 1 from turno where contacto_id = $1 order by id for update", [id]);
   // Lo cobrado queda para las cuentas, sin decir de quién era.
   await c.q("update cobro set contacto_id = null, turno_id = null, enlace = null, estado = case when estado = 'pendiente' then 'anulado' else estado end where contacto_id = $1 or turno_id in (select id from turno where contacto_id = $1)", [id]);
   await c.q("delete from mensaje where conversacion_id in (select id from conversacion where contacto_id = $1)", [id]);

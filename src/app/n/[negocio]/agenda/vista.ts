@@ -1,10 +1,12 @@
-import type { Bloqueo, Horario, Recurso, Turno } from "@/lib/dominio/agenda";
-import { local } from "@/lib/fechas";
+import type { Bloqueo, Horario, Recurso, Sena, Turno } from "@/lib/dominio/agenda";
+import { fechaCorta, local, plata } from "@/lib/fechas";
 import { diaSemana, mayuscula, nombreCorto, nombreDia } from "./dias";
 
 export interface TurnoV {
   id: string; contactoId: string; contacto: string; telefono: string | null; titulo: string; servicioId: string | null; recursoId: string; recurso: string;
   estado: Turno["estado"]; origen: Turno["origen"]; dia: string; hora: string; horaFin: string; cuando: string;
+  /** Cómo está la seña, si se pidió. `espera`: el lugar sigue guardado, venció, o algo del pago lo tiene que mirar una persona. */
+  sena?: { monto: string; estado: Sena["estado"]; aMano: boolean; enlace: string | null; revisar: string; espera: "guardado" | "vencio" | "revisar" | null; hasta: string } | null;
 }
 /** Minutos desde las 0 de ese día. Lo que se encima en una misma columna va en carriles. */
 interface Lugar { desde: number; hasta: number; carril: number; carriles: number }
@@ -43,7 +45,17 @@ export function enCarriles<T extends { desde: number; hasta: number }>(xs: T[]):
   return r;
 }
 
-export function armarVista(d: { dias: string[]; zona: string; recursos: Recurso[]; quien: string; turnos: Turno[]; telefonos: Map<string, string | null>; horarios: Horario[]; bloqueos: Bloqueo[] }): Vista {
+/** `ahora` lo pasa la página para que todo lo que se ve sea del mismo momento. */
+function senaDe(t: Turno, zona: string, ahora: Date): TurnoV["sena"] {
+  if (!t.sena) return null;
+  const { monto, estado, medio, enlace, revisar } = t.sena, vence = t.vence_en;
+  return {
+    monto: plata(monto), estado, aMano: medio === "manual", enlace, revisar, hasta: vence ? (local(vence, zona).slice(0, 10) === local(ahora, zona).slice(0, 10) ? `hoy ${local(vence, zona).slice(11)}` : fechaCorta(vence, zona)) : "",
+    espera: t.estado !== "retenido" ? null : revisar ? "revisar" : vence && vence > ahora ? "guardado" : "vencio",
+  };
+}
+
+export function armarVista(d: { dias: string[]; zona: string; recursos: Recurso[]; quien: string; turnos: Turno[]; telefonos: Map<string, string | null>; horarios: Horario[]; bloqueos: Bloqueo[]; ahora?: Date }): Vista {
   const suyo = (id: string | null) => !d.quien || id === null || id === d.quien;
   const enElDia = (dia: string, x: { inicio: Date; fin: Date }) => {
     const [a, b] = [local(x.inicio, d.zona), local(x.fin, d.zona)];
@@ -53,7 +65,7 @@ export function armarVista(d: { dias: string[]; zona: string; recursos: Recurso[
   const turnos = d.turnos.filter((t) => suyo(t.recurso_id)).map((t) => {
     const [a, b] = [local(t.inicio, d.zona), local(t.fin, d.zona)], dia = a.slice(0, 10);
     const turno: TurnoV = {
-      id: t.id, contactoId: t.contacto_id, contacto: t.contacto, telefono: d.telefonos.get(t.contacto_id) ?? null, titulo: t.titulo, servicioId: t.servicio_id, recursoId: t.recurso_id, recurso: t.recurso, estado: t.estado, origen: t.origen,
+      id: t.id, contactoId: t.contacto_id, contacto: t.contacto, telefono: d.telefonos.get(t.contacto_id) ?? null, titulo: t.titulo, servicioId: t.servicio_id, recursoId: t.recurso_id, recurso: t.recurso, estado: t.estado, origen: t.origen, sena: senaDe(t, d.zona, d.ahora ?? new Date()),
       dia, hora: a.slice(11), horaFin: b.slice(11), cuando: `${mayuscula(nombreDia(dia))}, de ${a.slice(11)} a ${b.slice(11)}`,
     };
     return { turno, inicio: t.inicio, fin: t.fin };

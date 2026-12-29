@@ -4,7 +4,7 @@ import { ErrorNegocio, noEsta } from "../errores";
 import type { Autor } from "./contactos";
 import { cierre, DIAS, revisarTramos, type Tramo } from "./tramos";
 
-export interface Servicio { id: string; nombre: string; duracion_min: number; precio: number | null; detalle: string; activo: boolean; recursos: string[] }
+export interface Servicio { id: string; nombre: string; duracion_min: number; precio: number | null; /** Lo que se paga para confirmar el turno. */ sena?: number | null; detalle: string; activo: boolean; recursos: string[] }
 export interface Recurso { id: string; nombre: string; activo: boolean }
 export interface Horario { id: string; recurso_id: string; dia: number; desde: string; hasta: string }
 export interface Bloqueo { id: string; recurso_id: string | null; recurso: string | null; inicio: Date; fin: Date; motivo: string }
@@ -12,11 +12,15 @@ export interface Hueco { inicio: Date; fin: Date; recurso_id: string; recurso: s
 export interface Turno {
   id: string; titulo: string; inicio: Date; fin: Date; estado: "retenido" | "reservado" | "cumplido" | "ausente" | "cancelado"; origen: Autor;
   recurso_id: string; recurso: string; contacto_id: string; contacto: string; servicio_id: string | null;
+  /** Solo un retenido: hasta cuándo se le guarda el lugar esperando la seña. */
+  vence_en?: Date | null; sena?: Sena | null;
 }
+/** Lo que se cobró, o se está por cobrar, para confirmar un turno. `revisar`: algo del pago que tiene que mirar una persona. */
+export interface Sena { id: string; monto: number; estado: "pendiente" | "pagado" | "vencido" | "anulado" | "devuelto"; medio: "mercadopago" | "manual"; enlace: string | null; revisar: string }
 export interface Tarea { id: string; texto: string; vence_en: Date; hecha_en: Date | null; origen: Autor | "seguimiento"; contacto_id: string | null; contacto: string | null }
 
 export const servicios = (c: Ctx, soloActivos = true) => c.q<Servicio>(
-  `select s.id, s.nombre, s.duracion_min, s.precio, s.detalle, s.activo, coalesce(array_agg(r.recurso_id) filter (where r.recurso_id is not null), '{}') as recursos
+  `select s.id, s.nombre, s.duracion_min, s.precio, s.sena, s.detalle, s.activo, coalesce(array_agg(r.recurso_id) filter (where r.recurso_id is not null), '{}') as recursos
    from servicio s left join servicio_recurso r on r.servicio_id = s.id where s.activo or not $1 group by s.id order by lower(s.nombre), s.id`, [soloActivos]);
 export const recursos = (c: Ctx, soloActivos = true) => c.q<Recurso>("select id, nombre, activo from recurso where activo or not $1 order by lower(nombre), id", [soloActivos]);
 export const horarios = (c: Ctx) => c.q<Horario>("select id, recurso_id, dia, desde::text, hasta::text from horario order by dia, desde");
@@ -30,6 +34,9 @@ function enPunto(d: Date): Date {
   if (Number.isNaN(t) || Math.abs(t - Date.now()) > 2 * 366 * 864e5) throw invalido("La fecha del turno no es válida.");
   return new Date(t);
 }
+
+/** Condición de SQL sobre `turno t`: ocupa su lugar. Uno que esperaba la seña y venció, no. */
+const OCUPA = "t.estado <> 'cancelado' and (t.vence_en is null or t.vence_en > now())";
 
 /**
  * Horarios libres de un servicio entre dos días (inclusive, hasta 62 días), en la zona del negocio.
@@ -63,7 +70,7 @@ async function buscarHuecos(c: Ctx, f: { servicioId: string; desde: string; hast
        and ($7::timestamptz is null or i.inicio = $7)
        and (not exists (select 1 from servicio_recurso x where x.servicio_id = s.id) or exists (select 1 from servicio_recurso x where x.servicio_id = s.id and x.recurso_id = r.id))
        and i.inicio >= now() + make_interval(mins => n.antes)
-       and not exists (select 1 from turno t where t.recurso_id = r.id and t.estado <> 'cancelado' and t.id is distinct from $6::uuid and tstzrange(t.inicio, t.fin) && tstzrange(i.inicio, i.inicio + s.dura))
+       and not exists (select 1 from turno t where t.recurso_id = r.id and ${OCUPA} and t.id is distinct from $6::uuid and tstzrange(t.inicio, t.fin) && tstzrange(i.inicio, i.inicio + s.dura))
        and not exists (select 1 from bloqueo b where (b.recurso_id is null or b.recurso_id = r.id) and tstzrange(b.inicio, b.fin) && tstzrange(i.inicio, i.inicio + s.dura))
      group by i.inicio, s.dura, r.id, r.nombre
      order by i.inicio, lower(r.nombre), r.id limit $5`,
@@ -93,7 +100,15 @@ async function tomarAgendas(c: Ctx, servicioId: string | null, recursoId?: strin
   }
   return rs.map((r) => r.id);
 }
-const TURNO = `select t.id, t.titulo, t.inicio, t.fin, t.estado, t.origen, t.recurso_id, r.nombre as recurso, t.contacto_id, k.nombre as contacto, t.servicio_id
+/**
+ * Suelta los lugares que esperaban una seña y vencieron, si tapan ese rato. Al que otro tiene tomado no se lo espera: se trabarían entre sí.
+ * El cobro sigue pendiente a propósito: la tarea programada le pregunta a Mercado Pago si se pagó antes de cerrarlo.
+ */
+const soltarVencidos = (c: Ctx, recursoId: string, inicio: Date, fin: Date) => c.q(
+  `update turno set estado = 'cancelado', vence_en = null where id in (
+     select id from turno where recurso_id = $1 and estado = 'retenido' and vence_en <= now() and tstzrange(inicio, fin) && tstzrange($2, $3) for update skip locked)`, [recursoId, inicio, fin]);
+const TURNO = `select t.id, t.titulo, t.inicio, t.fin, t.estado, t.origen, t.recurso_id, r.nombre as recurso, t.contacto_id, k.nombre as contacto, t.servicio_id, t.vence_en,
+    (select json_build_object('id', b.id, 'monto', b.monto, 'estado', b.estado, 'medio', b.medio, 'enlace', b.enlace, 'revisar', b.revisar) from cobro b where b.turno_id = t.id order by b.creado_en desc limit 1) as sena
   from turno t join recurso r on r.id = t.recurso_id join contacto k on k.id = t.contacto_id`;
 export async function verTurno(c: Ctx, id: string): Promise<Turno> {
   const [t] = esUuid(id) ? await c.q<Turno>(`${TURNO} where t.id = $1`, [id]) : [];
@@ -120,9 +135,11 @@ const existeContacto = async (c: Ctx, id: string) => { if (!esUuid(id) || !(awai
  * Reserva un horario. Sin `aunqueNoEsteLibre`, tiene que ser uno de los huecos que da la agenda. Con eso, una persona puede salirse del horario,
  * la anticipación y los bloqueos, pero nunca encimar dos turnos ni usar una agenda en pausa o que no hace ese servicio.
  * Dos reservas del mismo horario al mismo tiempo: una entra y la otra recibe "turno_no_disponible" o "turno_ocupado".
+ * `esperaMin`: el turno queda retenido esos minutos, y nunca más allá de cuando empieza (ver cobros.ts).
  */
-export async function reservar(c: Ctx, d: { servicioId: string; contactoId: string; inicio: Date; recursoId?: string; origen: Autor; aunqueNoEsteLibre?: boolean }): Promise<Turno> {
+export async function reservar(c: Ctx, d: { servicioId: string; contactoId: string; inicio: Date; recursoId?: string; origen: Autor; aunqueNoEsteLibre?: boolean; esperaMin?: number }): Promise<Turno> {
   const inicio = enPunto(d.inicio);
+  if (d.esperaMin && inicio.getTime() <= Date.now()) throw invalido("Ese horario ya pasó: no se puede esperar la seña.");
   const s = (await servicios(c)).find((x) => x.id === d.servicioId);
   if (!s) throw noEsta("El servicio");
   await existeContacto(c, d.contactoId);
@@ -132,24 +149,27 @@ export async function reservar(c: Ctx, d: { servicioId: string; contactoId: stri
     // Entre varias agendas, primero una que no tenga nada a esa hora.
     recursoId = (await c.q<{ id: string }>(
       `select r.id from recurso r cross join (select tstzrange($2, $2::timestamptz + make_interval(mins => $3)) as rato) x where r.id = any($1)
-       order by exists (select 1 from turno t where t.recurso_id = r.id and t.estado <> 'cancelado' and tstzrange(t.inicio, t.fin) && x.rato),
+       order by exists (select 1 from turno t where t.recurso_id = r.id and ${OCUPA} and tstzrange(t.inicio, t.fin) && x.rato),
                 exists (select 1 from bloqueo b where (b.recurso_id is null or b.recurso_id = r.id) and tstzrange(b.inicio, b.fin) && x.rato), lower(r.nombre), r.id limit 1`, [pueden, inicio, s.duracion_min]))[0]?.id;
     if (!recursoId) throw noEsta("La agenda");
   } else {
     recursoId = (await huecosA(c, inicio, { servicioId: s.id, recursos: pueden }))[0]?.recurso_id;
     if (!recursoId) throw new ErrorNegocio("turno_no_disponible", "Ese horario no está disponible.");
   }
+  await soltarVencidos(c, recursoId, inicio, new Date(inicio.getTime() + s.duracion_min * 60_000));
   const [t] = await c.intentar(() => c.q<{ id: string }>(
-    `insert into turno (negocio_id, recurso_id, contacto_id, servicio_id, titulo, inicio, fin, origen) values ($1, $2, $3, $4, $5, $6, $6::timestamptz + make_interval(mins => $7), $8) returning id`,
-    [c.negocioId, recursoId, d.contactoId, s.id, s.nombre, inicio, s.duracion_min, d.origen]));
+    `insert into turno (negocio_id, recurso_id, contacto_id, servicio_id, titulo, inicio, fin, origen, estado, vence_en)
+     values ($1, $2, $3, $4, $5, $6, $6::timestamptz + make_interval(mins => $7), $8, case when $9::int is null then 'reservado' else 'retenido' end, case when $9::int is not null then least(now() + make_interval(mins => $9::int), $6::timestamptz) end) returning id`,
+    [c.negocioId, recursoId, d.contactoId, s.id, s.nombre, inicio, s.duracion_min, d.origen, d.esperaMin ?? null]));
   return verTurno(c, t.id);
 }
 
-/** Mueve un turno conservando lo que dura. Sin `recursoId` se queda en su agenda si puede; si no, pasa a otra que esté libre. */
+/** Mueve un turno conservando lo que dura y su seña, paga o por pagar. Sin `recursoId` se queda en su agenda si puede; si no, pasa a otra que esté libre. */
 export async function reprogramar(c: Ctx, id: string, inicio: Date, o: { recursoId?: string; aunqueNoEsteLibre?: boolean } = {}): Promise<Turno> {
   const nuevo = enPunto(inicio);
   const t = await tomarTurno(c, id);
-  if (t.estado !== "reservado") throw new ErrorNegocio("turno_cerrado", "Solo se reprograma un turno reservado.");
+  if (t.estado === "retenido" && t.vence_en! <= new Date()) throw new ErrorNegocio("turno_cerrado", "Se terminó el tiempo para pagar la seña: ese lugar ya no está guardado.");
+  if (t.estado !== "reservado" && t.estado !== "retenido") throw new ErrorNegocio("turno_cerrado", "Solo se reprograma un turno reservado.");
   let recursoId = o.recursoId ?? t.recurso_id;
   if (o.aunqueNoEsteLibre) {
     await tomarAgendas(c, t.servicio_id, recursoId, t.recurso_id);
@@ -160,16 +180,22 @@ export async function reprogramar(c: Ctx, id: string, inicio: Date, o: { recurso
     if (!h) throw new ErrorNegocio("turno_no_disponible", "Ese horario no está disponible.");
     recursoId = h.recurso_id;
   }
-  await c.intentar(() => c.q("update turno set fin = $2::timestamptz + (fin - inicio), inicio = $2, recurso_id = $3 where id = $1", [id, nuevo, recursoId]));
+  await soltarVencidos(c, recursoId, nuevo, new Date(nuevo.getTime() + t.fin.getTime() - t.inicio.getTime()));
+  await c.intentar(() => c.q("update turno set fin = $2::timestamptz + (fin - inicio), inicio = $2, recurso_id = $3, vence_en = case when estado = 'retenido' then least(vence_en, $2) end where id = $1", [id, nuevo, recursoId]));
   return verTurno(c, id);
 }
+/** Si había una seña sin pagar, queda anulada: el que pasa un retenido a otro estado decide no esperarla. La que ya se pagó no se toca. */
 export async function cambiarEstadoTurno(c: Ctx, id: string, estado: Turno["estado"]): Promise<Turno> {
   if (!["reservado", "cumplido", "ausente", "cancelado"].includes(estado)) throw invalido("Ese estado no se pone a mano.");
   const t = await tomarTurno(c, id);
   if (t.estado === estado) return t;
   // Un cancelado que vuelve a ocupar su lugar compite con las reservas de esa agenda.
-  if (t.estado === "cancelado") await c.q("select 1 from recurso where id = $1 for no key update", [t.recurso_id]);
+  if (t.estado === "cancelado") {
+    await c.q("select 1 from recurso where id = $1 for no key update", [t.recurso_id]);
+    await soltarVencidos(c, t.recurso_id, t.inicio, t.fin);
+  }
   await c.intentar(() => c.q("update turno set estado = $2, vence_en = null where id = $1", [id, estado]));
+  await c.q("update cobro set estado = 'anulado' where turno_id = $1 and estado = 'pendiente'", [id]);
   return verTurno(c, id);
 }
 
@@ -199,19 +225,22 @@ async function sinRepetir(c: Ctx, tabla: "servicio" | "recurso", nombre: string,
     throw new ErrorNegocio("nombre_repetido", `Ya ${tabla === "servicio" ? "hay un servicio" : "atiende alguien"} con ese nombre. Si está en pausa, tocá Reactivar.`);
 }
 
-/** Crea un servicio, o cambia el de `id`. Los turnos ya sacados siguen como estaban. Sin `recursos` lo hace cualquiera. */
-export async function guardarServicio(c: Ctx, d: { id?: string; nombre: string; duracionMin: number; precio: number | null; detalle: string; recursos: string[] }): Promise<string> {
+/** Crea un servicio, o cambia el de `id`. Los turnos ya sacados siguen como estaban. Sin `recursos` lo hace cualquiera; sin `sena`, la seña queda como estaba. */
+export async function guardarServicio(c: Ctx, d: { id?: string; nombre: string; duracionMin: number; precio: number | null; sena?: number | null; detalle: string; recursos: string[] }): Promise<string> {
   soloQuienAdministra(c);
   const nombre = unNombre(d.nombre), detalle = d.detalle.trim().slice(0, 1000);
   if (!Number.isInteger(d.duracionMin) || d.duracionMin < 5 || d.duracionMin > 1440) throw invalido("La duración va en minutos, de 5 a 1440.");
   if (d.precio !== null && !(d.precio >= 0 && d.precio < 1e12)) throw invalido("El precio no parece válido.");
   if (d.id !== undefined && !esUuid(d.id)) throw noEsta("El servicio");
+  const sena = d.sena !== undefined ? d.sena : d.id ? (await c.q<{ sena: number | null }>("select sena from servicio where id = $1", [d.id]))[0]?.sena ?? null : null;
+  if (sena !== null && !(sena > 0 && sena < 1e9)) throw invalido("La seña no parece válida.");
+  if (sena !== null && d.precio !== null && sena > d.precio) throw invalido("La seña no puede ser más que el precio.");
   const quienes = [...new Set(d.recursos)];
   if (quienes.some((r) => !esUuid(r)) || (await c.q("select 1 from recurso where id = any($1)", [quienes])).length !== quienes.length) throw noEsta("Quien atiende");
   await sinRepetir(c, "servicio", nombre, d.id);
   const [s] = d.id
-    ? await c.q<{ id: string }>("update servicio set nombre = $2, duracion_min = $3, precio = $4, detalle = $5 where id = $1 returning id", [d.id, nombre, d.duracionMin, d.precio, detalle])
-    : await c.q<{ id: string }>("insert into servicio (negocio_id, nombre, duracion_min, precio, detalle) values ($1, $2, $3, $4, $5) returning id", [c.negocioId, nombre, d.duracionMin, d.precio, detalle]);
+    ? await c.q<{ id: string }>("update servicio set nombre = $2, duracion_min = $3, precio = $4, detalle = $5, sena = $6 where id = $1 returning id", [d.id, nombre, d.duracionMin, d.precio, detalle, sena])
+    : await c.q<{ id: string }>("insert into servicio (negocio_id, nombre, duracion_min, precio, detalle, sena) values ($1, $2, $3, $4, $5, $6) returning id", [c.negocioId, nombre, d.duracionMin, d.precio, detalle, sena]);
   if (!s) throw noEsta("El servicio");
   await c.q("delete from servicio_recurso where servicio_id = $1", [s.id]);
   await c.q("insert into servicio_recurso (negocio_id, servicio_id, recurso_id) select $1, $2, unnest($3::uuid[])", [c.negocioId, s.id, quienes]);
@@ -232,7 +261,7 @@ export async function guardarRecurso(c: Ctx, d: { id?: string; nombre: string })
 export async function pausar(c: Ctx, que: "servicio" | "recurso", id: string, activo: boolean): Promise<number> {
   soloQuienAdministra(c);
   if (!esUuid(id) || !(await c.q(`update ${que} set activo = $2 where id = $1 returning id`, [id, activo])).length) throw noEsta(que === "servicio" ? "El servicio" : "Quien atiende");
-  return (await c.q<{ n: number }>(`select count(*) as n from turno where ${que}_id = $1 and estado = 'reservado' and inicio > now()`, [id]))[0].n;
+  return (await c.q<{ n: number }>(`select count(*) as n from turno where ${que}_id = $1 and estado in ('reservado', 'retenido') and inicio > now()`, [id]))[0].n;
 }
 /** Reemplaza toda la semana de una agenda. */
 export async function guardarHorarios(c: Ctx, recursoId: string, semana: (Tramo & { dia: number })[]): Promise<void> {
@@ -256,7 +285,7 @@ export async function crearBloqueo(c: Ctx, d: { recursoId?: string | null; inici
   if (largo > 366 * 864e5) throw invalido("Un bloqueo puede durar hasta un año. Si es para siempre, pausá la agenda.");
   if (d.recursoId && (!esUuid(d.recursoId) || !(await c.q("select 1 from recurso where id = $1", [d.recursoId])).length)) throw noEsta("Quien atiende");
   const [b] = await c.intentar(() => c.q<{ id: string }>("insert into bloqueo (negocio_id, recurso_id, inicio, fin, motivo) values ($1, $2, $3, $4, $5) returning id", [c.negocioId, d.recursoId || null, d.inicio, d.fin, d.motivo.trim().slice(0, 120)]));
-  const [{ n }] = await c.q<{ n: number }>("select count(*) as n from turno where estado = 'reservado' and inicio < $2 and fin > $1 and ($3::uuid is null or recurso_id = $3)", [d.inicio, d.fin, d.recursoId || null]);
+  const [{ n }] = await c.q<{ n: number }>("select count(*) as n from turno where estado in ('reservado', 'retenido') and inicio < $2 and fin > $1 and ($3::uuid is null or recurso_id = $3)", [d.inicio, d.fin, d.recursoId || null]);
   return { id: b.id, turnos: n };
 }
 export async function quitarBloqueo(c: Ctx, id: string): Promise<void> {

@@ -21,7 +21,9 @@ export async function guardarServicioAccion(id: string, servicioId: string | und
   return cambiar(id, (c) => {
     const precio = leerPrecio(texto(d, "precio"));
     if (Number.isNaN(precio)) throw new ErrorNegocio("dato_invalido", "No se entiende el precio. Escribilo así: 38.000 o 38.000,50.");
-    return guardarServicio(c, { id: servicioId, nombre: texto(d, "nombre"), duracionMin: Number(texto(d, "duracion")), precio, detalle: texto(d, "detalle"), recursos: d.getAll("recursos").map(String) });
+    const sena = leerPrecio(texto(d, "sena"));
+    if (Number.isNaN(sena)) throw new ErrorNegocio("dato_invalido", "No se entiende la seña. Escribila así: 10.000.");
+    return guardarServicio(c, { id: servicioId, nombre: texto(d, "nombre"), duracionMin: Number(texto(d, "duracion")), precio, sena, detalle: texto(d, "detalle"), recursos: d.getAll("recursos").map(String) });
   });
 }
 

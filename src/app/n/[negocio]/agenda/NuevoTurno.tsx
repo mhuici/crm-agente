@@ -26,6 +26,7 @@ export function NuevoTurno({ negocio, servicios, recursos, sugerido, alGuardar }
       <BuscarContacto negocio={negocio} etiqueta="Para quién" conNuevo />
       {pueden.length > 1 ? <label>Con quién<select name="recurso" value={quien} onChange={(e) => setRecursoId(e.target.value)}><option value="">Cualquiera que esté libre</option>{pueden.map((r) => <option key={r.id} value={r.id}>{r.nombre}</option>)}</select></label>
         : recursos.length > 1 && pueden[0] && <p className="chico">Lo atiende {pueden[0].nombre}.</p>}
+      {s?.sena && <label className="linea"><input type="checkbox" name="sena" value="si" /><span>Pedir la seña de {s.sena}<br /><span className="chico">Te damos el enlace para mandarle y el turno se confirma cuando paga.</span></span></label>}
       <ElegirHorario negocio={negocio} servicioId={servicioId} recursoId={quien} diaInicial={sugerido.dia} horaInicial={sugerido.hora} vuelta={vuelta} />
     </Formulario>
   );
