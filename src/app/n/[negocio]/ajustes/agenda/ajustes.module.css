@@ -1,0 +1,17 @@
+.ficha{border-bottom:1px solid var(--line);padding:12px 0;display:grid;gap:8px}
+.ficha form{padding:4px 0 8px}
+.pausado h3{color:var(--mut)}
+.par{display:grid;align-items:end;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.opciones{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:0 16px}
+.opciones legend{font-weight:500;font-size:15px;padding:0}
+.dia{border-bottom:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:96px minmax(0,1fr);gap:4px 12px;align-items:start}
+.dia h3{padding-top:12px}
+.tramo{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto;gap:6px;align-items:center;max-width:380px}
+.tramo input{padding-inline:8px}
+@media(max-width:520px){.tramo input::-webkit-calendar-picker-indicator{display:none}}
+.copiar{background:var(--zone);border-radius:8px;padding:12px;display:grid;gap:8px;margin-top:4px}
+.acciones{display:flex;flex-wrap:wrap;gap:4px 8px}
+.acciones button:first-child{margin-left:-8px}
+.guardar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+@media(max-width:520px){.dia{grid-template-columns:minmax(0,1fr)}.dia h3{padding-top:4px}}
+.lector{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
