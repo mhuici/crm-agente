@@ -98,7 +98,7 @@ await sinDesborde(p, "respuesta"); await p.setViewportSize({ width: 360, height:
 await p.locator("header").getByRole("button", { name: "Cerrar" }).click(); await sinDesborde(p, "historial"); await foto(p, "historial-360");
 await p.emulateMedia({ colorScheme: "dark" }); await foto(p, "historial-360-oscuro");
 for (const x of await p.locator("header button:visible, header input, main button").all()) ver((await x.boundingBox()).height >= 44, "se puede tocar con el dedo");
-await pedir("algo que no está en el guion"); await p.getByText("La IA no está contestando").waitFor();
+await pedir("algo que no está en el guion"); await p.getByText("La IA no aceptó el pedido").waitFor();
 ver((await caja.inputValue()) === "algo que no está en el guion", "si falla no pierde lo escrito");
 
 // El equipo no ve las ideas de quien administra, y nadie de afuera pide nada

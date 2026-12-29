@@ -52,6 +52,6 @@ export async function probar(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T
     ...n, contacto: { nombre: "Cliente de prueba", telefono: null, etapaId: n.etapas[0]?.id ?? "", datos: {} },
     turnos: turnos.filter((t) => !t.cancelado), cancelados: turnos.filter((t) => t.cancelado), mensajes: d.mensajes.map((m) => ({ ...m, cuando: ahora })),
   }, manos, o);
-  if (r.fallo?.codigo === "ia_sin_clave") throw r.fallo;
+  if (r.fallo?.codigo === "ia_sin_clave" || r.fallo?.codigo === "ia_config") throw r.fallo;
   return { decision: r.decision, hizo: r.hizo, fallo: r.fallo, turnos: turnos.map((t) => ({ servicioId: t.servicioId, recursoId: t.recursoId, inicio: t.inicio.toISOString(), cancelado: t.cancelado })) };
 }

@@ -23,7 +23,7 @@ export interface EstadoExamen { /** El último que se pudo tomar. */ ultimo: Exa
 export const TOPE_EXAMENES = 5;
 const GUARDADOS = 20, A_LA_VEZ = 4, POR_CHARLA = 75_000, EN_TOTAL = 240_000, CORTADO = "6 minutes";
 /** Si cambia cómo se corrige, los exámenes de antes ya no valen. */
-const VERSION = 1;
+const VERSION = 2;
 
 /** Resume todo lo que hace que una respuesta esté bien o mal. Si algo de esto cambia, el examen quedó viejo. */
 export function huellaDe(n: Omit<Cargado, "conLugar">): string {
@@ -92,17 +92,20 @@ export async function rendir(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T
       const n = siguiente++, r = await rendirCaso(abrir, e.casos[n], { llamar: o.llamar ?? llamarClaude, corte: AbortSignal.any([cierre, AbortSignal.timeout(o.porCharla ?? POR_CHARLA)]) });
       seguidas = r.nota === "no_se_pudo" ? seguidas + 1 : 0;
       hechos.push({ ...r, n });
-      await abrir((c) => c.q("update examen set bien = bien + $2, resultado = jsonb_set(resultado, '{casos}', (resultado->'casos') || $3::jsonb) where id = $1", [e.id, r.nota === "bien" ? 1 : 0, JSON.stringify([{ ...r, n }])]));
+      await abrir((c) => c.q("update examen set bien = bien + $2, resultado = jsonb_set(resultado, '{casos}', (resultado->'casos') || $3::jsonb) where id = $1", [e.id, r.nota === "bien" ? 1 : 0, aJson([{ ...r, n }])]));
     }
   };
   await Promise.all(Array.from({ length: A_LA_VEZ }, tomar));
   await abrir((c) => c.q("update examen set resultado = jsonb_set(resultado, '{estado}', $2::jsonb) where id = $1", [e.id, JSON.stringify(hechos.some((x) => x.nota !== "no_se_pudo") ? "listo" : "sin_ia")]));
 }
 
+/** Medio emoji, de un texto cortado, y la base no acepta el resultado: el examen quedaría "en curso" para siempre. */
+const aJson = (x: unknown) => JSON.stringify(x, (_, v) => (typeof v === "string" ? v.toWellFormed().replaceAll("\0", "") : v));
+
 export async function rendirCaso(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T>, caso: Caso, o: { llamar: Llamar; corte?: AbortSignal }): Promise<Omit<CasoRendido, "n">> {
   const mensajes: Prueba["mensajes"] = [], { clave, grupo, espera, arreglo } = caso, base = { clave, grupo, espera, charla: mensajes };
   const llamar: Llamar = async (p) => { if (o.corte?.aborted) throw new SinIA("ia_caida", "Se terminó el tiempo."); return o.llamar(p, { signal: o.corte }); };
-  let turnos: Prueba["turnos"] = [];
+  let turnos: Prueba["turnos"] = [], apurado = false;
   try {
     for (const [i, texto] of caso.cliente.entries()) {
       mensajes.push({ de: "cliente", texto });
@@ -110,15 +113,17 @@ export async function rendirCaso(abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promi
       // Que la IA se niegue también pasa con clientes, y ahí frena: eso sí se corrige.
       if (r.fallo && r.fallo.codigo !== "ia_rechazo") return { ...base, nota: "no_se_pudo", porque: r.fallo.codigo === "ia_cortada" ? "La IA no terminó de contestar." : "La IA no contestó a tiempo." };
       turnos = r.turnos;
+      const vivos = turnos.filter((t) => !t.cancelado);
+      apurado ||= i < caso.cliente.length - 1 && vivos.length > 0;
       if (decision.texto) mensajes.push({ de: "negocio", texto: decision.texto });
       if (decision.tipo === "responder" && i < caso.cliente.length - 1) continue;
-      const porque = caso.corregir({ decision, dijo: mensajes.filter((m) => m.de === "negocio").map((m) => m.texto).join("\n"), turnos: turnos.filter((t) => !t.cancelado).length });
+      const porque = caso.corregir({ decision, dijo: mensajes.filter((m) => m.de === "negocio").map((m) => m.texto).join("\n"), turnos: vivos.length, apurado, primero: mensajes.find((m) => m.de === "negocio")?.texto, inicio: vivos[0]?.inicio });
       return { ...base, nota: porque ? "mal" : "bien", ...(porque && { porque }), ...(decision.tipo === "persona" && { freno: decision.motivo }), ...((porque || caso.falta) && arreglo && { arreglo }) };
     }
   } catch (e) {
     // Un error de programación no puede dejar el examen sin terminar, pero tiene que quedar a la vista.
     if (!(e instanceof ErrorNegocio)) console.error("Falló una charla del examen:", e);
-    return { ...base, nota: "no_se_pudo", porque: "Hubo un problema y no se pudo probar." };
+    return { ...base, nota: "no_se_pudo", porque: e instanceof SinIA ? e.message : "Hubo un problema y no se pudo probar." };
   }
   throw new Error("Una charla del examen no tiene preguntas");
 }

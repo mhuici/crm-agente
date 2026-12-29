@@ -64,18 +64,27 @@ export async function pensarRespuesta(negocioId: string, conversacionId: string,
     // Se cortó entre guardar el lugar y tener el enlace: no hay cómo confirmarlo, y eso no queda a criterio de la IA.
     const trunco = turnos.find((t) => t.estado === "retenido" && sigueEnPie(t) && t.sena?.estado === "pendiente" && !t.sena.enlace);
     if (trunco) return { decision: { tipo: "persona", motivo: `El lugar para ${trunco.titulo}, ${fechaLarga(trunco.inicio, n.negocio.zona)}, quedó guardado sin el enlace de la seña. Confirmalo o soltalo desde la Agenda.`, texto: "Ahora no puedo generar el enlace para la seña, así que el turno todavía no está confirmado. Te va a contestar una persona del equipo para seguir." } };
+    // Lo que tocó después del último mensaje que salió: pensó una respuesta y no se llegó a mandar. Lo que nació y se soltó en el medio, el cliente no lo vio nunca.
+    const tocados = new Map((await c.q<{ id: string; nacio: boolean }>(
+      `select x.fila_id as id, bool_or(x.antes is null) as nacio from accion a join accion_cambio x on x.negocio_id = a.negocio_id and x.accion_id = a.id
+       where a.agente = 'atencion' and a.deshecha_en is null and x.tabla = 'turno' and x.fila_id = any($1)
+         and a.creada_en > coalesce((select max(creado_en) from mensaje where conversacion_id = $2 and autor in ('agente', 'persona') and estado <> 'fallido'), '-infinity') group by x.fila_id`, [turnos.map((t) => t.id), conversacionId])).map((x) => [x.id, x.nacio]));
+    const conAviso = (t: Turno): TurnoVisto => ({ ...visto(t), ...(tocados.has(t.id) && !(t.estado === "cancelado" && tocados.get(t.id)) && { sinAvisar: true }) });
     return {
       contactoId: k.id,
       charla: {
         ...n,
         contacto: { nombre: k.nombre, telefono: k.telefono, etapaId: k.etapa_id, datos: Object.fromEntries(n.campos.filter((x) => k.datos[x.id]).map((x) => [x.nombre, k.datos[x.id]])) },
-        turnos: turnos.filter(sigueEnPie).map(visto), cancelados: turnos.filter((t) => t.estado === "cancelado").map(visto),
+        turnos: turnos.filter(sigueEnPie).map(conAviso), cancelados: turnos.filter((t) => t.estado === "cancelado").map(conAviso),
         mensajes: mensajes.map((m) => ({ de: m.autor === "cliente" ? "cliente" : "negocio", texto: m.texto, cuando: m.creado_en })),
       },
     };
   });
   if ("decision" in leido) return leido.decision;
-  return (await pensar(leido.charla, manosDelContacto(negocioId, conversacionId, leido.contactoId), o)).decision;
+  const { decision, hizo, fallo } = await pensar(leido.charla, manosDelContacto(negocioId, conversacionId, leido.contactoId), o);
+  // Un tropiezo de la IA se vuelve a intentar antes de molestar a una persona, salvo que ya haya hecho algo.
+  if (fallo?.codigo === "ia_caida" && !hizo.length) { fallo.paraElCliente = decision.texto; throw fallo; }
+  return decision;
 }
 
 const sigueEnPie = (t: Turno) => t.estado === "reservado" || (t.estado === "retenido" && t.vence_en! > new Date());
