@@ -123,7 +123,7 @@ await sql("insert into turno (negocio_id, recurso_id, contacto_id, titulo, inici
 await chica.getByRole("button", { name: "Guardar turno" }).click(); await chica.getByText("Ese horario no está disponible").waitFor();
 await chica.getByRole("radio", { name: "09:00" }).waitFor({ state: "detached" }); ver(true, "si se ocupó mientras tanto lo dice y actualiza los horarios");
 await chica.getByRole("radio", { name: "16:00" }).check({ force: true }); await chica.getByRole("button", { name: "Guardar turno" }).click(); await q.getByText("Turno guardado").waitFor();
-ver(await q.getByRole("button", { name: /16:00.*Ana Prueba/ }).isVisible(), "el turno aparece en la lista del día");
+await q.getByRole("button", { name: /16:00.*Ana Prueba/ }).waitFor(); ver(true, "el turno aparece en la lista del día");
 await ir(q, `${base}?dia=${lunes}&vista=semana`); await sinDesborde(q, "semana en el celular");
 ver((await q.getByRole("region", { name: /^Lunes/ }).getByRole("button").count()) === 4, "la semana en el celular es una lista por día");
 await ir(q, `${base}?dia=2026-02-31&quien=no-es&vista=x`); ver(await q.getByRole("button", { name: "Sacar turno", exact: true }).isVisible(), "una dirección rara abre el día de hoy");

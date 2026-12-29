@@ -15,6 +15,7 @@ export function cerrar() { console.log(`${bien} bien, ${fallas.length} fallas`);
 /** Registra a alguien por la pantalla y devuelve su página ya adentro. Anota los errores de consola. */
 export async function persona(navegador, { nombre = "Prueba", implementa = false, siguiente = "", ancho = 1280 } = {}) {
   const correo = `${randomBytes(5).toString("hex")}@ejemplo.test`;
+  await sql('delete from "rateLimit"'); // las pruebas se registran muy seguido
   const ctx = await navegador.newContext({ viewport: { width: ancho, height: 850 }, baseURL: BASE, locale: "es-AR" });
   const p = await ctx.newPage();
   p.on("pageerror", (e) => ver(false, `error en la página: ${e.message}`));

@@ -47,7 +47,7 @@ export function Charla(p: {
   return (
     <>
       <header className={s.cabeza}>
-        <div><Link href={p.volver} className={s.volver}>Todas las charlas</Link><h3>{p.nombre}</h3><p className="chico">{p.telefono ?? (p.mensajes.length ? "No muestra su teléfono" : "Sin teléfono")}{!p.aceptaMensajes && " · Pidió no recibir mensajes automáticos"}</p></div>
+        <div><Link href={p.volver} className={s.volver}>Todas las charlas</Link><h3><Link href={`/n/${p.negocio}/contactos/${p.contactoId}`} title="Ver la ficha">{p.nombre}</Link></h3><p className="chico">{p.telefono ?? (p.mensajes.length ? "No muestra su teléfono" : "Sin teléfono")}{!p.aceptaMensajes && " · Pidió no recibir mensajes automáticos"}</p></div>
         {p.mensajes.length > 0 && (p.atiende === "agente"
           ? <button type="button" disabled={ocupado} onClick={() => correr(() => atender(p.negocio, p.contactoId))}>Atender yo</button>
           : <button type="button" disabled={ocupado || !p.agenteActivo} onClick={() => correr(() => devolverAlAgente(p.negocio, p.contactoId))}>Devolver al agente</button>)}

@@ -1,5 +1,5 @@
-// La barra del agente y el historial, en un navegador y con una IA de mentira que atiende en el puerto 3193.
-// Servidor: ANTHROPIC_API_KEY=prueba ANTHROPIC_BASE_URL=http://127.0.0.1:3193 npx next dev -p 3103
+// La barra del agente y el historial, en un navegador y con una IA de mentira que atiende en el puerto 3190.
+// Servidor: ANTHROPIC_API_KEY=prueba ANTHROPIC_BASE_URL=http://127.0.0.1:3190 npx next dev -p 3103
 // Con ANTHROPIC_API_KEY vacía, prueba en cambio que lo diga y que el resto siga andando.
 import { createServer } from "node:http";
 import { abrirNavegador, cerrar, negocio, persona, sinDesborde, sql, ver, BASE } from "./ayuda.mjs";
@@ -25,7 +25,7 @@ const ia = createServer((req, res) => {
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: p.model, content, stop_reason: p.messages.length === 1 ? "tool_use" : "end_turn", usage: { input_tokens: 1, output_tokens: 1 } }));
   }, 900));
 });
-await new Promise((r) => ia.listen(3193, "127.0.0.1", r));
+await new Promise((r) => ia.listen(3190, "127.0.0.1", r));
 
 const b = await abrirNavegador();
 const { p } = await persona(b, { nombre: "Caro", implementa: true });

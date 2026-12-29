@@ -1,6 +1,7 @@
 import "server-only";
 import type { Ctx, Rol } from "../base";
 import { ErrorNegocio, noEsta } from "../errores";
+import { crearTarea } from "./agenda";
 import { miembros } from "./negocios";
 
 /** Corre un cambio hecho por un agente y deja anotado cómo deshacerlo. Si falla, no queda nada. */
@@ -25,9 +26,20 @@ export async function deshacer(c: Ctx, pedidoId: string): Promise<number> {
     throw e;
   }
 }
+/** Después se borran las copias que permiten deshacer (limpiar_registros). */
+export const DIAS_PARA_DESHACER = 90;
 /** Para el botón Deshacer: si no había nada por deshacer, dice por qué. */
 export async function deshacerOExplicar(c: Ctx, pedidoId: string): Promise<void> {
-  if (await deshacer(c, pedidoId)) return;
+  const [{ viejo }] = await c.q<{ viejo: boolean | null }>("select bool_or(creada_en < now() - make_interval(days => $2)) as viejo from accion where pedido_id = $1 and deshecha_en is null", [pedidoId, DIAS_PARA_DESHACER]);
+  if (viejo) throw new ErrorNegocio("muy_viejo", `Pasaron más de ${DIAS_PARA_DESHACER} días: ya no se puede deshacer. Si hace falta, cambialo a mano.`);
+  // Lo que el agente de atención hizo con un turno, el cliente ya lo sabe por el chat.
+  const avisar = await c.q<{ id: string; nombre: string }>(
+    `select distinct k.id, k.nombre from accion a join accion_cambio x on x.negocio_id = a.negocio_id and x.accion_id = a.id join contacto k on k.id = (coalesce(x.despues, x.antes) ->> 'contacto_id')::uuid
+     where a.pedido_id = $1 and a.agente = 'atencion' and a.deshecha_en is null and x.tabla = 'turno'`, [pedidoId]);
+  if (await deshacer(c, pedidoId)) {
+    for (const k of avisar) await crearTarea(c, { texto: `Avisarle a ${k.nombre}: deshiciste algo de su turno y el agente ya se lo había confirmado.`, vence: new Date(), contactoId: k.id, origen: "persona" });
+    return;
+  }
   const [a] = await c.q<{ por: string | null }>("select deshecha_por as por from accion where pedido_id = $1 order by deshecha_en desc nulls last limit 1", [pedidoId]);
   if (!a) throw noEsta("Ese pedido");
   const quien = a.por === c.usuarioId ? "tu usuario" : (await miembros(c)).find((m) => m.usuario_id === a.por)?.nombre;
@@ -39,7 +51,7 @@ const CAMPOS: Record<string, string> = {
   nombre: "el nombre", telefono: "el teléfono", correo: "el correo", valor: "el valor", etapa_id: "la etapa", etapa_desde: "la etapa", datos: "los datos", acepta_mensajes: "el permiso para escribirle",
   orden: "el orden", tipo: "el tipo", inicio: "el horario", fin: "el horario", recurso_id: "la agenda", estado: "el estado", texto: "el texto", vence_en: "la fecha", hecha_en: "el estado", dias: "los días", activo: "el estado", accion: "la acción",
 };
-const EN_USO: Record<string, string> = { turno: "un turno", nota: "una nota", tarea: "una tarea", conversacion: "una charla", seguimiento: "un seguimiento", seguimiento_hecho: "un seguimiento", contacto: "contactos" };
+const EN_USO: Record<string, string> = { turno: "un turno", nota: "una nota", tarea: "una tarea", conversacion: "una charla", seguimiento: "un seguimiento", seguimiento_hecho: "un seguimiento", contacto: "contactos", cobro: "una seña pedida" };
 const CHOQUES: Record<string, string> = { turno_sin_encimar: "el horario de antes ya lo ocupó otro turno", contacto_negocio_id_telefono_key: "otro contacto ya usa el teléfono de antes", etapa_nombre: "otra etapa ya usa el nombre de antes", campo_nombre: "otro dato ya usa el nombre de antes" };
 
 function noSePuede(p: Porque): ErrorNegocio {
@@ -62,6 +74,8 @@ export interface PedidoHecho {
   deshecho: { cuando: Date; quien: string | null } | null;
   /** Falso si cambió etapas, datos o seguimientos y quien mira no administra. */
   puedeDeshacer: boolean;
+  /** Ya pasó el plazo para deshacerlo. */
+  viejo: boolean;
 }
 const POR_PAGINA = 30;
 /** Lo que hicieron los agentes, del pedido más nuevo al más viejo. `antes` trae la página siguiente. */
@@ -80,7 +94,7 @@ export async function historial(c: Ctx, f: { antes?: Date } = {}): Promise<{ ped
     pedidos: pagina.map((x) => ({
       id: x.id, agente: x.agente, texto: x.texto, quien: nombre(x.usuario_id), cuando: x.cuando, cambios: x.cambios.filter(Boolean),
       deshecho: x.vivas ? null : { cuando: x.deshecha_en!, quien: nombre(x.deshecha_por) },
-      puedeDeshacer: administra(c.rol) || !x.ajustes,
+      puedeDeshacer: administra(c.rol) || !x.ajustes, viejo: x.cuando.getTime() < Date.now() - DIAS_PARA_DESHACER * 864e5,
     })),
   };
 }

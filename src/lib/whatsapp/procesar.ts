@@ -27,6 +27,7 @@ export async function procesar(negocioId: string, conversacionId: string, o: Opc
     let fin: Fin | "falta";
     try { fin = toma.intentos > INTENTOS ? await rendirse(negocioId, conversacionId, toma, null) : await contestar(negocioId, conversacionId, toma, o.pensar ?? pensarRespuesta, t); }
     catch (e) {
+      if (e instanceof ErrorNegocio && e.codigo === "sin_pendientes") { await conSistema(negocioId, async (c) => { if ((await mirar(c, conversacionId))?.toma === toma.toma) await soltar(c, conversacionId); }); return "nada"; }
       if (!(e instanceof ErrorNegocio)) console.error("Falló una respuesta:", e);
       if (toma.intentos >= INTENTOS || (e instanceof ErrorNegocio && SIN_VUELTA.includes(e.codigo))) return rendirse(negocioId, conversacionId, toma, e);
       const espera = t.reintentos[toma.intentos - 1] ?? 60_000;

@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import type { Recurso, Turno } from "@/lib/dominio/agenda";
 import { Formulario } from "@/ui/Formulario";
@@ -21,6 +22,7 @@ export function VerTurno({ negocio, turno: t, hoy, recursos, ocupado, alMarcar, 
     <div className="pila">
       <p>{t.cuando}<br />{t.titulo}, con {t.recurso}{t.telefono && <><br /><a className={css.tel} href={`tel:${t.telefono.replace(/[^+\d]/g, "")}`}>{t.telefono}</a></>}</p>
       <p className="chico">{ESTADOS[t.estado]}. {ORIGEN[t.origen]}</p>
+      <p className="fila" style={{ justifyContent: "start" }}><Link href={`/n/${negocio}/contactos/${t.contactoId}`}>Ver la ficha</Link><Link href={`/n/${negocio}/chats?contacto=${t.contactoId}`}>Abrir el chat</Link></p>
       {mover ? (
         <Formulario boton="Guardar el cambio" accion={async (d) => {
           const r = await moverTurno(negocio, t.id, d);

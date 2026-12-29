@@ -2,9 +2,10 @@ import "server-only";
 import { z } from "zod";
 import { conNegocio, esUuid, type Ctx } from "../base";
 import { administra, anotarPedido, LARGO_PEDIDO, registrar } from "../dominio/acciones";
-import { huecos, marcarTarea, recursos, reprogramar, reservar, servicios, tareas, turnos, turnosDe, verTurno, crearTarea } from "../dominio/agenda";
+import { cambiarEstadoTurno, huecos, marcarTarea, recursos, reprogramar, reservar, servicios, tareas, turnos, turnosDe, verTurno, crearTarea } from "../dominio/agenda";
 import { anotar, cambiarContacto, cambiarEtapa, campos, crearCampo, crearContacto, crearEtapa, etapas, notas, verContacto } from "../dominio/contactos";
 import { verNegocio } from "../dominio/negocios";
+import { guardarSeguimiento } from "../dominio/seguimientos";
 import { ErrorNegocio } from "../errores";
 import { deLocal, dia, fechaCorta, fechaLarga, local, plata } from "../fechas";
 import { mostrarTelefono, normalizarTelefono } from "../telefono";
@@ -296,6 +297,24 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
       return { resumen: `Marcó como hecha “${corto(t.texto, 120)}”` };
     }),
 
+    cambiar("cambiar_tarea", "Cambia la fecha o el texto de una tarea pendiente.", z.object({ tarea: texto("Id de la tarea, de ver_agenda o ver_contacto"), cuando: fecha.optional().describe("Fecha y hora nuevas, AAAA-MM-DDTHH:MM"), texto: texto("Texto nuevo", 1000).optional() }), async (c, e) => {
+      const [t] = esUuid(e.tarea) ? await c.q<{ texto: string; vence_en: Date; hecha_en: Date | null }>("select texto, vence_en, hecha_en from tarea where id = $1 for update", [e.tarea]) : [];
+      if (!t || t.hecha_en) throw new ErrorNegocio("no_esta", "Esa tarea no existe o ya está hecha. Buscá su id con ver_agenda.");
+      const vence = e.cuando ? instante(e.cuando) : t.vence_en, nuevo = e.texto?.trim() || t.texto;
+      if (e.cuando && vence.getTime() < Date.now()) throw new ErrorNegocio("dato_invalido", "Esa fecha ya pasó.");
+      if (vence.getTime() === t.vence_en.getTime() && nuevo === t.texto) throw new ErrorNegocio("sin_cambios", "La tarea ya estaba así.");
+      await c.q("update tarea set vence_en = $2, texto = $3 where id = $1", [e.tarea, vence, nuevo]);
+      return { resumen: `Cambió la tarea “${corto(nuevo, 120)}”${vence.getTime() === t.vence_en.getTime() ? "" : `: ahora es para el ${cuando(vence)}`}` };
+    }),
+
+    cambiar("cancelar_turno", "Cancela un turno y libera el lugar. No le avisa al cliente.", z.object({ turno: texto("Id del turno, de ver_agenda o ver_contacto") }), async (c, e) => {
+      if (!esUuid(e.turno)) throw new ErrorNegocio("no_esta", "Ese turno no existe. Buscá su id con ver_agenda.");
+      const t = await verTurno(c, e.turno);
+      if (t.estado !== "reservado" && t.estado !== "retenido") throw new ErrorNegocio("turno_cerrado", "Ese turno ya no está reservado.");
+      await cambiarEstadoTurno(c, t.id, "cancelado");
+      return { resumen: `Canceló el turno de ${t.contacto} (${t.titulo}) del ${cuando(t.inicio)}` };
+    }),
+
     cambiar("reservar_turno", "Reserva un turno en un horario libre, de los que da ver_horarios_libres. No le avisa al cliente.", z.object({ contacto, servicio: texto("Nombre del servicio"), inicio: fecha, con: texto("Agenda o profesional").optional() }), async (c, e) => {
       const k = await encontrar(c, e.contacto), s = elegir(await servicios(c), e.servicio, "un servicio");
       const t = await reservar(c, { contactoId: k.id, servicioId: s.id, inicio: instante(e.inicio), recursoId: await agenda(c, e.con), origen: "interno" });
@@ -331,7 +350,7 @@ function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: 
       soloAdmin(c);
       const x = elegir(await etapas(c), e.etapa, "una etapa"), t = e.tarea.trim();
       if (!t) throw new ErrorNegocio("dato_invalido", "Falta qué hay que hacer.");
-      await c.q("insert into seguimiento (negocio_id, etapa_id, dias, accion, texto) values ($1, $2, $3, 'tarea', $4)", [c.negocioId, x.id, e.dias, t]);
+      await guardarSeguimiento(c, { etapaId: x.id, dias: e.dias, accion: "tarea", texto: t });
       return { resumen: `Creó un seguimiento: a ${e.dias === 1 ? "1 día" : `los ${e.dias} días`} en “${x.nombre}”, deja la tarea “${corto(t, 120)}”` };
     }),
   ];

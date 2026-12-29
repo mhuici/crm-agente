@@ -223,13 +223,16 @@ export async function anotar(c: Ctx, contactoId: string, texto: string, autor: A
   return n;
 }
 
-/** Borra a la persona y todo lo suyo, también lo que quedó en el registro para deshacer. Solo desde la pantalla: ningún agente llama a esto. */
+/** Borra a la persona y todo lo suyo, también lo que quedó en el registro para deshacer. Solo desde la pantalla y quien administra: ningún agente llama a esto. */
 export async function borrarContacto(c: Ctx, id: string): Promise<void> {
   // Tomarlos antes evita que entre un mensaje a mitad del borrado.
   await verContacto(c, id, true);
+  if (c.rol === "equipo") throw new ErrorNegocio("sin_permiso", "Borrar a una persona lo hace quien administra el negocio.");
   await c.q("select 1 from conversacion where contacto_id = $1 for update", [id]);
+  // Lo cobrado queda para las cuentas, sin decir de quién era.
+  await c.q("update cobro set contacto_id = null, turno_id = null, enlace = null, estado = case when estado = 'pendiente' then 'anulado' else estado end where contacto_id = $1 or turno_id in (select id from turno where contacto_id = $1)", [id]);
   await c.q("delete from mensaje where conversacion_id in (select id from conversacion where contacto_id = $1)", [id]);
-  for (const t of ["conversacion", "seguimiento_hecho", "nota", "turno", "tarea"]) await c.q(`delete from ${t} where contacto_id = $1`, [id]);
+  for (const t of ["duda", "conversacion", "seguimiento_hecho", "nota", "turno", "tarea"]) await c.q(`delete from ${t} where contacto_id = $1`, [id]);
   await c.q("delete from contacto where id = $1", [id]);
   await c.q("select olvidar_contacto($1)", [id]);
 }

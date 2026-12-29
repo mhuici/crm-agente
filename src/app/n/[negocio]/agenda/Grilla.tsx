@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Columna, TurnoV, Vista } from "./vista";
 import css from "./agenda.module.css";
 
-export const ESTADOS: Record<TurnoV["estado"], string> = { reservado: "Reservado", cumplido: "Vino", ausente: "No vino", cancelado: "Cancelado" };
+export const ESTADOS: Record<TurnoV["estado"], string> = { retenido: "Espera la seña", reservado: "Reservado", cumplido: "Vino", ausente: "No vino", cancelado: "Cancelado" };
 const dosCifras = (n: number) => String(n).padStart(2, "0");
 
 /** Los mismos turnos de dos formas: grilla con horas en pantallas anchas, lista por día en el celular. El estilo muestra una sola. */

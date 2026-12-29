@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "Contactos" };
 export default async function PaginaContactos({ params, searchParams }: PageProps<"/n/[negocio]/contactos">) {
   const { negocio } = await params, { q, pagina: p } = await searchParams;
   const texto = typeof q === "string" ? q : "", base = `/n/${negocio}/contactos`;
-  const { es, cs, filas, total, pagina, paginas } = await abrir(negocio, async (c) => ({ es: await etapas(c), cs: await campos(c), ...(await paginaContactos(c, { texto, pagina: Number(p) })) }));
+  const { admin, es, cs, filas, total, pagina, paginas } = await abrir(negocio, async (c) => ({ admin: c.rol !== "equipo", es: await etapas(c), cs: await campos(c), ...(await paginaContactos(c, { texto, pagina: Number(p) })) }));
   const etapa = new Map(es.map((e) => [e.id, e.nombre]));
   const ir = (n: number) => `${base}?${new URLSearchParams({ ...(texto && { q: texto }), pagina: String(n) })}`;
   const desde = (pagina - 1) * POR_PAGINA + 1;
@@ -24,7 +24,7 @@ export default async function PaginaContactos({ params, searchParams }: PageProp
         <Buscar inicial={texto} />
         <NuevoContacto negocio={negocio} etapas={es} campos={cs} />
         <Link className="boton" href={`${base}/importar`}>Importar</Link>
-        {total > 0 && <a className="boton" href={`${base}/exportar${texto ? `?q=${encodeURIComponent(texto)}` : ""}`} download>{texto ? "Exportar estos" : "Exportar"}</a>}
+        {admin && total > 0 && <a className="boton" href={`${base}/exportar${texto ? `?q=${encodeURIComponent(texto)}` : ""}`} download>{texto ? "Exportar estos" : "Exportar"}</a>}
       </div>
       {total > 0 ? <p className="chico" role="status">{paginas === 1 ? personas(total) : `Del ${numero(desde)} al ${numero(desde + filas.length - 1)}, de ${personas(total)}`}</p>
         : <p className="vacio" role="status">{texto ? <>Nadie coincide con «{texto}». Probá con parte del nombre o del teléfono.</> : <>Todavía no hay contactos. Cargá el primero o <Link href={`${base}/importar`}>traé tu lista desde una planilla</Link>.</>}</p>}

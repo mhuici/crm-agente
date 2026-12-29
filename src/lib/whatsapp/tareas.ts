@@ -29,5 +29,6 @@ export async function ponerseAlDia(o: Opciones = {}, limite = 240_000) {
     if (Date.now() > hasta) break;
     await cuidar(async () => { r.seguimientos += await seguir(negocio_id, hasta); });
   }
+  await cuidar(async () => { await suelta("select limpiar_registros()"); });
   return r;
 }

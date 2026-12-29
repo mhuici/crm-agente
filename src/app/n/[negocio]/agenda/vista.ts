@@ -3,7 +3,7 @@ import { local } from "@/lib/fechas";
 import { diaSemana, mayuscula, nombreCorto, nombreDia } from "./dias";
 
 export interface TurnoV {
-  id: string; contacto: string; telefono: string | null; titulo: string; servicioId: string | null; recursoId: string; recurso: string;
+  id: string; contactoId: string; contacto: string; telefono: string | null; titulo: string; servicioId: string | null; recursoId: string; recurso: string;
   estado: Turno["estado"]; origen: Turno["origen"]; dia: string; hora: string; horaFin: string; cuando: string;
 }
 /** Minutos desde las 0 de ese día. Lo que se encima en una misma columna va en carriles. */
@@ -53,7 +53,7 @@ export function armarVista(d: { dias: string[]; zona: string; recursos: Recurso[
   const turnos = d.turnos.filter((t) => suyo(t.recurso_id)).map((t) => {
     const [a, b] = [local(t.inicio, d.zona), local(t.fin, d.zona)], dia = a.slice(0, 10);
     const turno: TurnoV = {
-      id: t.id, contacto: t.contacto, telefono: d.telefonos.get(t.contacto_id) ?? null, titulo: t.titulo, servicioId: t.servicio_id, recursoId: t.recurso_id, recurso: t.recurso, estado: t.estado, origen: t.origen,
+      id: t.id, contactoId: t.contacto_id, contacto: t.contacto, telefono: d.telefonos.get(t.contacto_id) ?? null, titulo: t.titulo, servicioId: t.servicio_id, recursoId: t.recurso_id, recurso: t.recurso, estado: t.estado, origen: t.origen,
       dia, hora: a.slice(11), horaFin: b.slice(11), cuando: `${mayuscula(nombreDia(dia))}, de ${a.slice(11)} a ${b.slice(11)}`,
     };
     return { turno, inicio: t.inicio, fin: t.fin };

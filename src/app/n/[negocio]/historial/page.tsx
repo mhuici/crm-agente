@@ -26,8 +26,8 @@ export default async function PaginaHistorial({ params, searchParams }: PageProp
           </div>
           <ul className={p.deshecho ? estilos.deshecho : estilos.cambios}>{(p.cambios.length ? p.cambios : ["Hizo un cambio"]).map((x, i) => <li key={i}>{x}</li>)}</ul>
           {p.deshecho ? <p className="chico">Deshecho{p.deshecho.quien && ` por ${p.deshecho.quien}`} · {fechaCorta(p.deshecho.cuando, zona)}</p>
-            : !p.puedeDeshacer ? <p className="chico">Cambió cómo está armado el CRM: lo deshace quien administra el negocio.</p>
-            : <>{p.agente === "atencion" && <p className="chico">El cliente puede haber recibido ya la respuesta. Si lo deshacés, avisale.</p>}
+            : p.viejo ? null : !p.puedeDeshacer ? <p className="chico">Cambió cómo está armado el CRM: lo deshace quien administra el negocio.</p>
+            : <>{p.agente === "atencion" && <p className="chico">El cliente puede haber recibido ya la respuesta. Si deshacés algo de un turno, te dejamos una tarea para avisarle.</p>}
               <Formulario accion={deshacerPedido.bind(null, negocio, p.id)} boton="Deshacer" className={estilos.accion} /></>}
         </li>))}</ol>
         : <p className="vacio">{desde ? "No hay nada más viejo." : "Todavía no hicieron nada. Pedile algo al agente desde la barra de arriba y va a quedar anotado acá."}</p>}

@@ -1,3 +1,4 @@
+import { notFound } from "next/navigation";
 import { abrir } from "@/lib/acceso";
 import { hacerCsv } from "@/lib/csv";
 import { campos, contactosParaExportar, etapas } from "@/lib/dominio/contactos";
@@ -7,7 +8,8 @@ import { mostrarTelefono } from "@/lib/telefono";
 
 export async function GET(pedido: Request, { params }: RouteContext<"/n/[negocio]/contactos/exportar">) {
   const texto = new URL(pedido.url).searchParams.get("q") ?? "";
-  const { zona, es, cs, ks } = await abrir((await params).negocio, async (c) => ({ zona: (await verNegocio(c)).zona, es: await etapas(c), cs: await campos(c), ks: await contactosParaExportar(c, texto) }));
+  const { rol, zona, es, cs, ks } = await abrir((await params).negocio, async (c) => ({ rol: c.rol, zona: (await verNegocio(c)).zona, es: await etapas(c), cs: await campos(c), ks: c.rol === "equipo" ? [] : await contactosParaExportar(c, texto) }));
+  if (rol === "equipo") notFound(); // llevarse la lista entera es de quien administra
   const etapa = new Map(es.map((e) => [e.id, e.nombre]));
   // Sin el "+" los números de acá se ven limpios en la planilla y se pueden volver a importar.
   const telefono = (t: string) => t.startsWith("54") ? mostrarTelefono(t).slice(1) : mostrarTelefono(t);

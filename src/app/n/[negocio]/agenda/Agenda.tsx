@@ -16,7 +16,7 @@ import css from "./agenda.module.css";
 export interface ServicioV { id: string; nombre: string; duracion: number; recursos: string[] }
 interface Destino { dia: string; semana: boolean; quien: string }
 interface Aviso { texto: string; error?: boolean; verDia?: string; volver?: { id: string; estado: Turno["estado"] } }
-const DICHO: Record<Turno["estado"], string> = { reservado: "volvió a estar reservado", cumplido: "vino", ausente: "no vino", cancelado: "quedó cancelado" };
+const DICHO: Record<Turno["estado"], string> = { retenido: "quedó esperando la seña", reservado: "volvió a estar reservado", cumplido: "vino", ausente: "no vino", cancelado: "quedó cancelado" };
 
 export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recursos, servicios, vista, pendientes, vencidas }: {
   negocio: string; dia: string; hoy: string; ahora: { dia: string; minuto: number }; semana: boolean; quien: string; titulo: string;

@@ -10,7 +10,7 @@ export interface Horario { id: string; recurso_id: string; dia: number; desde: s
 export interface Bloqueo { id: string; recurso_id: string | null; recurso: string | null; inicio: Date; fin: Date; motivo: string }
 export interface Hueco { inicio: Date; fin: Date; recurso_id: string; recurso: string }
 export interface Turno {
-  id: string; titulo: string; inicio: Date; fin: Date; estado: "reservado" | "cumplido" | "ausente" | "cancelado"; origen: Autor;
+  id: string; titulo: string; inicio: Date; fin: Date; estado: "retenido" | "reservado" | "cumplido" | "ausente" | "cancelado"; origen: Autor;
   recurso_id: string; recurso: string; contacto_id: string; contacto: string; servicio_id: string | null;
 }
 export interface Tarea { id: string; texto: string; vence_en: Date; hecha_en: Date | null; origen: Autor | "seguimiento"; contacto_id: string | null; contacto: string | null }
@@ -78,12 +78,14 @@ const huecosA = async (c: Ctx, inicio: Date, f: { servicioId: string; recursos: 
 /**
  * Quiénes pueden atender el servicio (o el que se pidió, si puede). Quedan tomados hasta el final de la transacción, siempre en el mismo orden:
  * las reservas de una agenda pasan de a una, y la segunda ya ve lo que hizo la primera en vez de trabarse las dos.
+ * `sale` es la agenda que deja un turno al moverse: también se toma, porque dos turnos que se cruzan se esperarían uno al otro.
  */
-async function tomarAgendas(c: Ctx, servicioId: string | null, recursoId?: string): Promise<string[]> {
-  const rs = await c.q<{ id: string; nombre: string; activo: boolean; lo_hace: boolean }>(
+async function tomarAgendas(c: Ctx, servicioId: string | null, recursoId?: string, sale?: string): Promise<string[]> {
+  const tomadas = await c.q<{ id: string; nombre: string; activo: boolean; lo_hace: boolean }>(
     `select r.id, r.nombre, r.activo, x.lo_hace from recurso r
      cross join lateral (select not exists (select 1 from servicio_recurso where servicio_id = $1) or exists (select 1 from servicio_recurso where servicio_id = $1 and recurso_id = r.id) as lo_hace) x
-     where r.id = $2 or ($2::uuid is null and r.activo and x.lo_hace) order by r.id for no key update of r`, [servicioId, recursoId === undefined ? null : esUuid(recursoId) ? recursoId : NADIE]);
+     where r.id = $2 or r.id = $3 or ($2::uuid is null and r.activo and x.lo_hace) order by r.id for no key update of r`, [servicioId, recursoId === undefined ? null : esUuid(recursoId) ? recursoId : NADIE, sale ?? null]);
+  const rs = tomadas.filter((r) => (recursoId === undefined ? r.activo && r.lo_hace : r.id === recursoId));
   if (recursoId !== undefined) {
     if (!rs[0]) throw noEsta("La agenda");
     if (!rs[0].activo) throw new ErrorNegocio("turno_no_disponible", `${rs[0].nombre} está en pausa y no toma turnos. Elegí otra agenda.`);
@@ -150,10 +152,10 @@ export async function reprogramar(c: Ctx, id: string, inicio: Date, o: { recurso
   if (t.estado !== "reservado") throw new ErrorNegocio("turno_cerrado", "Solo se reprograma un turno reservado.");
   let recursoId = o.recursoId ?? t.recurso_id;
   if (o.aunqueNoEsteLibre) {
-    await tomarAgendas(c, t.servicio_id, recursoId);
+    await tomarAgendas(c, t.servicio_id, recursoId, t.recurso_id);
   } else {
     if (!t.servicio_id) throw new ErrorNegocio("turno_no_disponible", "Ese turno no tiene servicio: reprogramalo desde la agenda.");
-    const libres = await huecosA(c, nuevo, { servicioId: t.servicio_id, recursos: await tomarAgendas(c, t.servicio_id, o.recursoId), excepto: id });
+    const libres = await huecosA(c, nuevo, { servicioId: t.servicio_id, recursos: await tomarAgendas(c, t.servicio_id, o.recursoId, t.recurso_id), excepto: id });
     const h = libres.find((x) => x.recurso_id === t.recurso_id) ?? libres[0];
     if (!h) throw new ErrorNegocio("turno_no_disponible", "Ese horario no está disponible.");
     recursoId = h.recurso_id;
@@ -162,11 +164,12 @@ export async function reprogramar(c: Ctx, id: string, inicio: Date, o: { recurso
   return verTurno(c, id);
 }
 export async function cambiarEstadoTurno(c: Ctx, id: string, estado: Turno["estado"]): Promise<Turno> {
+  if (!["reservado", "cumplido", "ausente", "cancelado"].includes(estado)) throw invalido("Ese estado no se pone a mano.");
   const t = await tomarTurno(c, id);
   if (t.estado === estado) return t;
   // Un cancelado que vuelve a ocupar su lugar compite con las reservas de esa agenda.
   if (t.estado === "cancelado") await c.q("select 1 from recurso where id = $1 for no key update", [t.recurso_id]);
-  await c.intentar(() => c.q("update turno set estado = $2 where id = $1", [id, estado]));
+  await c.intentar(() => c.q("update turno set estado = $2, vence_en = null where id = $1", [id, estado]));
   return verTurno(c, id);
 }
 

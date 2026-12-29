@@ -38,9 +38,11 @@ export async function pensarRespuesta(negocioId: string, conversacionId: string,
     if (!n.negocio.agente_activo) return { decision: { tipo: "persona", motivo: "El agente está apagado." } };
     if (conv.atiende === "persona") return { decision: { tipo: "persona", motivo: conv.motivo_persona ?? "La charla la lleva una persona." } };
 
-    const mensajes = (await c.q<{ autor: string; tipo: string; texto: string; creado_en: Date }>(
-      "select autor, tipo, texto, creado_en from mensaje where conversacion_id = $1 and autor <> 'sistema' and estado <> 'fallido' order by creado_en desc, id desc limit 30", [conversacionId])).reverse();
-    const pendientes = mensajes.slice(mensajes.findLastIndex((m) => m.autor !== "cliente") + 1);
+    // Un mensaje automático es algo que dijo el negocio, pero no contesta nada: no cuenta como respuesta.
+    const todos = (await c.q<{ autor: string; tipo: string; texto: string; creado_en: Date }>(
+      "select autor, tipo, texto, creado_en from mensaje where conversacion_id = $1 and tipo <> 'reaccion' and estado <> 'fallido' order by creado_en desc, id desc limit 30", [conversacionId])).reverse();
+    const mensajes = todos.slice(0, todos.findLastIndex((m) => m.autor !== "sistema") + 1);
+    const pendientes = mensajes.slice(mensajes.findLastIndex((m) => m.autor === "agente" || m.autor === "persona") + 1).filter((m) => m.autor === "cliente");
     if (!pendientes.length) throw new ErrorNegocio("sin_pendientes", "No hay mensajes del cliente sin contestar.");
 
     // El tope es un límite de gasto: pasado ese número no sale ni el aviso.

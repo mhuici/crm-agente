@@ -1,4 +1,5 @@
 "use client";
+import { unstable_rethrow } from "next/navigation";
 import { startTransition, useActionState, useEffect, useRef } from "react";
 import type { Resultado } from "@/lib/acceso";
 
@@ -22,7 +23,10 @@ export function Formulario({ accion, boton, children, listo, alGuardar, limpiar,
 }
 
 function useEnvio(accion: Accion, ref: React.RefObject<HTMLFormElement | null>, limpiar?: boolean, alGuardar?: () => void) {
-  const [r, mandar, activo] = useActionState(async (_: Resultado<unknown> | null, d: FormData) => (await accion(d)) ?? { ok: true as const, valor: undefined }, null);
+  const [r, mandar, activo] = useActionState(async (_: Resultado<unknown> | null, d: FormData): Promise<Resultado<unknown>> => {
+    try { return (await accion(d)) ?? { ok: true, valor: undefined }; }
+    catch (e) { unstable_rethrow(e); return { ok: false, error: "No se pudo guardar. Fijate si tenés internet y probá de nuevo: lo que escribiste sigue acá." }; }
+  }, null);
   const avisar = useRef(alGuardar);
   useEffect(() => { avisar.current = alGuardar; });
   useEffect(() => { if (r?.ok) { if (limpiar) ref.current?.reset(); avisar.current?.(); } }, [r, limpiar, ref]);

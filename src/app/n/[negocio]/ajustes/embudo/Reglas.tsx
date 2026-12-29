@@ -41,7 +41,8 @@ function Regla({ r, etapas, guardar, cerrar }: { r?: Seguimiento; etapas: Opcion
         <label>En la etapa<select name="etapa" defaultValue={r?.etapa_id}>{etapas.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}</select></label>
       </div>
       <label>Entonces<select name="accion" value={accion} onChange={(e) => setAccion(e.target.value as typeof accion)}><option value="tarea">Crear una tarea para el equipo</option><option value="mensaje">Mandarle un mensaje por WhatsApp</option></select></label>
-      <label>{accion === "tarea" ? "Qué hay que hacer" : "Mensaje"}<textarea name="texto" required maxLength={1000} defaultValue={r?.texto} placeholder={accion === "tarea" ? "Preguntar si pudo ver la propuesta" : "Hola, ¿pudiste ver la propuesta?"} /></label>
+      <label>{accion === "tarea" ? "Qué hay que hacer" : "Mensaje"}<textarea name="texto" required maxLength={1000} aria-describedby={accion === "mensaje" ? "ayuda-nombre" : undefined} defaultValue={r?.texto} placeholder={accion === "tarea" ? "Preguntar si pudo ver la propuesta" : "Hola {nombre}, ¿pudiste ver la propuesta?"} /></label>
+      {accion === "mensaje" && <p id="ayuda-nombre" className="chico">Donde escribas {"{nombre}"} va el nombre de cada persona.</p>}
       {accion === "mensaje" && <label>Plantilla de WhatsApp (opcional)<input name="plantilla" maxLength={512} autoComplete="off" autoCapitalize="none" placeholder="recordatorio_propuesta" defaultValue={r?.plantilla ?? ""} />
         <span className="chico">El nombre de una plantilla aprobada por Meta. Si la persona no escribió en las últimas 24 horas, WhatsApp solo deja mandar plantillas.</span></label>}
       <label className="linea"><input type="checkbox" name="activo" value="si" defaultChecked={r?.activo ?? true} />Activa</label>

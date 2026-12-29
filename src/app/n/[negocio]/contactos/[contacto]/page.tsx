@@ -17,11 +17,11 @@ import { Borrar } from "./Borrar";
 import { Datos } from "./Datos";
 import { Tareas } from "./Tareas";
 
-const ESTADO: Record<Turno["estado"], string> = { reservado: "Reservado", cumplido: "Vino", ausente: "No vino", cancelado: "Cancelado" };
+const ESTADO: Record<Turno["estado"], string> = { retenido: "Espera la seña", reservado: "Reservado", cumplido: "Vino", ausente: "No vino", cancelado: "Cancelado" };
 const AUTOR: Record<Nota["autor"], string> = { persona: "", interno: " · la anotó el agente", atencion: " · la anotó el agente de atención" };
 
 const traer = cache((negocio: string, id: string) => abrir(negocio, async (c) => {
-  try { return { k: await verContacto(c, id), n: await verNegocio(c), es: await etapas(c), cs: await campos(c), ns: await notas(c, id), ts: await turnosDe(c, id), tt: await tareas(c, { contactoId: id, conHechas: true }), ahora: new Date() }; }
+  try { return { admin: c.rol !== "equipo", k: await verContacto(c, id), n: await verNegocio(c), es: await etapas(c), cs: await campos(c), ns: await notas(c, id), ts: await turnosDe(c, id), tt: await tareas(c, { contactoId: id, conHechas: true }), ahora: new Date() }; }
   catch (e) { if (e instanceof ErrorNegocio && e.codigo === "no_esta") return null; throw e; }
 }));
 
@@ -44,7 +44,7 @@ export default async function Ficha({ params }: PageProps<"/n/[negocio]/contacto
     <div className="pila amplia">
       <div className="fila">
         <div><h2>{k.nombre}</h2><p className="chico">{d.es.find((e) => e.id === k.etapa_id)?.nombre} · {hace(dias).toLowerCase()}{!k.acepta_mensajes && " · no quiere mensajes"}</p></div>
-        <div className={s.barra}><Link className="boton" href={`/n/${negocio}/chats?contacto=${k.id}`}>Abrir chat</Link><Borrar negocio={negocio} contacto={k.id} nombre={k.nombre} /></div>
+        <div className={s.barra}><Link className="boton" href={`/n/${negocio}/chats?contacto=${k.id}`}>Abrir chat</Link>{d.admin && <Borrar negocio={negocio} contacto={k.id} nombre={k.nombre} />}</div>
       </div>
       <div className="columnas">
         <section className="pila"><h3>Datos</h3><Datos negocio={negocio} contacto={k.id} inicial={inicial} etapas={d.es} campos={d.cs} /></section>

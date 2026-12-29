@@ -99,13 +99,13 @@ describe("contesta", () => {
 
   it("le da la charla en orden, con el cliente siempre como cliente", async () => {
     const e = await estetica();
-    await e.llega("Hola, te escribimos del local", { autor: "agente" }); await e.llega("Hola"); await e.llega("cuánto sale?"); await e.llega("no salió", { autor: "agente", estado: "fallido" }); await e.llega("aviso interno", { autor: "sistema" }); await e.llega("¿Qué servicio?", { autor: "persona" }); await e.llega("Limpieza");
+    await e.llega("Hola, te escribimos del local", { autor: "agente" }); await e.llega("Hola"); await e.llega("cuánto sale?"); await e.llega("no salió", { autor: "agente", estado: "fallido" }); await e.llega("Te recordamos tu turno", { autor: "sistema" }); await e.llega("¿Qué servicio?", { autor: "persona" }); await e.llega("Limpieza");
     const llamar = guion("La limpieza sale $38.000.");
     await e.pensar(llamar);
     const ms = llamar.pedidos[0].messages as { role: string; content: string }[];
     expect(ms.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
     expect(ms[0].content).toMatch(/^\[.+\]\nHola\n\[.+\]\ncuánto sale\?$/);
-    expect(ms[1].content).toBe("¿Qué servicio?");
+    expect(ms[1].content).toBe("Te recordamos tu turno\n¿Qué servicio?");
   });
 });
 

@@ -1,5 +1,5 @@
 // Ajustes del agente y chat de prueba, con una IA de mentira. El servidor se levanta apuntando a ella:
-//   ANTHROPIC_API_KEY=de-mentira ANTHROPIC_BASE_URL=http://127.0.0.1:3194 npx next dev -p 3104
+//   ANTHROPIC_API_KEY=de-mentira ANTHROPIC_BASE_URL=http://127.0.0.1:3190 npx next dev -p 3104
 // Sin esas variables se prueba solo lo que se ve cuando falta la clave.
 import { createServer } from "node:http";
 import { abrirNavegador, BASE, cerrar, negocio, persona, sinDesborde, sql, ver } from "./ayuda.mjs";
@@ -27,7 +27,7 @@ const ia = createServer(async (req, res) => {
   await new Promise((r) => setTimeout(r, 300));
   res.setHeader("content-type", "application/json");
   res.end(JSON.stringify({ id: "m", type: "message", role: "assistant", model: "x", usage: { input_tokens: 1, output_tokens: 1 }, ...contestar(JSON.parse(cuerpo)) }));
-}).listen(3194, "127.0.0.1");
+}).listen(3190, "127.0.0.1");
 
 const b = await abrirNavegador();
 const { p } = await persona(b, { nombre: "Implementa", implementa: true });
