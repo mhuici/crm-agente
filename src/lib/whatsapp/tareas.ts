@@ -1,4 +1,5 @@
 import "server-only";
+import { avisarPendientes, recordar } from "../avisos/avisar";
 import { conSistema, suelta } from "../base";
 import { noSalio, procesar, type Opciones } from "./procesar";
 import { seguir } from "./seguimientos";
@@ -30,5 +31,7 @@ export async function ponerseAlDia(o: Opciones = {}, limite = 240_000) {
     await cuidar(async () => { r.seguimientos += await seguir(negocio_id, hasta); });
   }
   await cuidar(async () => { await suelta("select limpiar_registros()"); });
+  await avisarPendientes();
+  await recordar();
   return r;
 }

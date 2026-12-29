@@ -2,6 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { hacer, type Resultado } from "@/lib/acceso";
+import { avisarPendientes } from "@/lib/avisos/avisar";
 import { esUuid, type Ctx } from "@/lib/base";
 import { ErrorNegocio } from "@/lib/errores";
 import { abrirCanal, canalActual } from "@/lib/whatsapp/canal";
@@ -9,6 +10,7 @@ import { atenderYo, devolver, marcarLeida } from "@/lib/whatsapp/chats";
 import { despachar, escribir, escribirPlantilla } from "@/lib/whatsapp/enviar";
 import { plantillas, type Plantilla } from "@/lib/whatsapp/meta";
 import { procesar } from "@/lib/whatsapp/procesar";
+import { borrarRespuesta, guardarRespuesta } from "@/lib/whatsapp/respuestas";
 
 // Lo que llega del navegador puede ser cualquier cosa, aunque los tipos digan otra.
 async function conCharla<T>(negocio: string, contactoId: string, fn: (c: Ctx) => Promise<T>): Promise<Resultado<T>> {
@@ -56,8 +58,19 @@ export async function devolverAlAgente(negocio: string, contactoId: string): Pro
   const r = await conCharla(negocio, contactoId, (c) => devolver(c, contactoId));
   if (!r.ok) return r;
   const { conversacionId, contestar } = r.valor;
-  if (contestar) after(() => procesar(negocio, conversacionId));
+  if (contestar) after(() => procesar(negocio, conversacionId).finally(avisarPendientes));
   return { ok: true, valor: undefined };
 }
 /** La llama la pantalla al abrir la charla y cuando entra algo nuevo con la charla a la vista. */
 export async function leida(negocio: string, contactoId: string): Promise<void> { await conCharla(negocio, contactoId, async (c) => { await marcarLeida(c, contactoId); }); }
+
+export async function guardarRapida(negocio: string, id: string | null, d: FormData): Promise<Resultado<void>> {
+  const r = await hacer(negocio, (c) => guardarRespuesta(c, { id, titulo: d.get("titulo"), texto: d.get("texto") }));
+  revalidatePath(`/n/${negocio}/chats`);
+  return r;
+}
+export async function borrarRapida(negocio: string, id: string): Promise<Resultado<void>> {
+  const r = await hacer(negocio, (c) => borrarRespuesta(c, id));
+  revalidatePath(`/n/${negocio}/chats`);
+  return r;
+}

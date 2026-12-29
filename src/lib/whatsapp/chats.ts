@@ -1,7 +1,9 @@
 import "server-only";
 import type { Ctx } from "../base";
+import { BUSCA, buscado } from "../dominio/contactos";
 import { noEsta } from "../errores";
 import { ABIERTA, pasarAPersona } from "./enviar";
+import type { Adjunto } from "./tipos";
 
 export interface Charla {
   contacto_id: string; nombre: string; atiende: "agente" | "persona"; motivo_persona: string | null; sin_leer: number; ultimo_en: Date;
@@ -9,7 +11,7 @@ export interface Charla {
 }
 export interface Mensaje {
   id: string; autor: "cliente" | "agente" | "persona" | "sistema"; usuario_id: string | null; tipo: string; texto: string;
-  estado: "recibido" | "pendiente" | "enviado" | "entregado" | "leido" | "fallido"; error: string | null; creado_en: Date;
+  estado: "recibido" | "pendiente" | "enviado" | "entregado" | "leido" | "fallido"; error: string | null; creado_en: Date; adjunto: Adjunto | null;
 }
 export interface CharlaAbierta {
   id: string | null; contacto_id: string; nombre: string; telefono: string | null; acepta_mensajes: boolean; atiende: "agente" | "persona"; motivo_persona: string | null;
@@ -17,12 +19,12 @@ export interface CharlaAbierta {
 }
 export const LISTA = 200, HILO = 200;
 
-/** Primero las que esperan a una persona; después, por el último mensaje. */
-export const charlas = (c: Ctx) => c.q<Charla>(
+/** Primero las que esperan a una persona; después, por el último mensaje. Con `texto`, solo las de quien se llame así o tenga ese teléfono. */
+export const charlas = (c: Ctx, texto?: string) => c.q<Charla>(
   `select v.contacto_id, k.nombre, v.atiende, v.motivo_persona, v.sin_leer, v.ultimo_en, left(m.texto, 120) as texto, m.autor
    from conversacion v join contacto k on k.id = v.contacto_id
    left join lateral (select texto, autor from mensaje where conversacion_id = v.id order by creado_en desc, id limit 1) m on true
-   order by (v.atiende = 'persona' and v.motivo_persona is not null) desc, v.ultimo_en desc, v.id limit $1`, [LISTA]);
+   where ${BUSCA} order by (v.atiende = 'persona' and v.motivo_persona is not null) desc, v.ultimo_en desc, v.id limit $3`, [...buscado(texto), LISTA]);
 
 /** La charla de un contacto, aunque todavía no haya mensajes. Null si el contacto no está. */
 export async function verCharla(c: Ctx, contactoId: string): Promise<CharlaAbierta | null> {
@@ -31,7 +33,7 @@ export async function verCharla(c: Ctx, contactoId: string): Promise<CharlaAbier
        coalesce(${ABIERTA}, false) as abierta, v.responder_desde is not null as contestando
      from contacto k left join conversacion v on v.contacto_id = k.id where k.id = $1`, [contactoId]);
   if (!v) return null;
-  const mensajes = v.id ? await c.q<Mensaje>("select id, autor, usuario_id, tipo, texto, estado, error, creado_en from mensaje where conversacion_id = $1 order by creado_en desc, id desc limit $2", [v.id, HILO]) : [];
+  const mensajes = v.id ? await c.q<Mensaje>("select id, autor, usuario_id, tipo, texto, estado, error, creado_en, adjunto from mensaje where conversacion_id = $1 order by creado_en desc, id desc limit $2", [v.id, HILO]) : [];
   return { ...v, mensajes: mensajes.reverse() };
 }
 

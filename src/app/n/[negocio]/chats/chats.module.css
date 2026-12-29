@@ -8,10 +8,14 @@
 .lista li a[aria-current]{background:var(--zone);border-left-color:var(--cob)}
 .lista li a:focus-visible{outline-offset:-3px}
 .lista li a>:global(.error){font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.arriba{position:sticky;top:0;z-index:1;background:var(--bg);padding:10px 12px 0;border-bottom:1px solid var(--line);display:grid}
+.buscar{display:grid}
+.avisos{display:inline-flex;align-items:center;min-height:44px;font-size:14px;justify-self:start}
 .renglon{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .renglon strong,.ultimo{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .renglon>:last-child:not(.ultimo){flex:none}
 .ultimo{color:var(--mut);font-size:14px}
+.enSolapa{margin-left:6px}
 .sinLeer{background:var(--cob);color:#fff;border-radius:12px;padding:0 8px;font-size:13px;font-weight:600;line-height:22px}
 .panel{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 .panel>:global(.vacio){padding:24px;grid-row:1/-1}
@@ -30,11 +34,23 @@
 .nuestro{justify-self:end;background:var(--cob);color:#fff;border-bottom-right-radius:3px}
 .autor{font-size:13px;color:var(--mut);white-space:normal}
 .nuestro .autor{color:#dbe3ff}
+.foto{padding:0;border:0;min-height:44px;background:var(--zone);border-radius:6px;overflow:hidden;justify-self:start;max-width:100%}
+.foto img{display:block;max-width:100%;max-height:260px;min-width:88px;min-height:88px;object-fit:contain}
+.grande{display:block;max-width:100%;max-height:calc(100dvh - 190px);margin:0 auto;object-fit:contain}
+.audio{width:260px;max-width:100%;height:48px}
+.video{width:280px;max-width:100%;aspect-ratio:4/3;background:#000;border-radius:6px}
+.bajar.bajar{padding:0;display:inline-flex;align-items:center;min-height:44px;font-size:14px;white-space:normal;justify-self:start}
 .fallo{justify-self:end;text-align:right;font-size:14px;max-width:min(80%,560px)}
 .pie{border-top:1px solid var(--line);padding:12px 16px;display:grid;gap:10px;overflow-y:auto;max-height:50dvh}
 .escribir{display:flex;gap:8px;align-items:end}
 .escribir textarea{min-height:44px;max-height:160px;resize:none;field-sizing:content}
 .escribir button{flex:none}
+.rapidas{display:flex;gap:6px;overflow-x:auto;scrollbar-width:thin;padding:3px}
+.rapidas button{flex:none;font-size:14px;padding:0 12px}
+.rapidas button:global(.texto){padding:0 6px}
+.rapida{flex:1 1 100%;display:grid;gap:12px;padding:12px 0}
+.muestra{flex:1 1 200px;display:grid}
+.muestra>:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media (max-width:719px){
   .chats{grid-template-columns:minmax(0,1fr)}
   .chats:not([data-abierta]){height:auto;overflow:visible}

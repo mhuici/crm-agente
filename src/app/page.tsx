@@ -10,7 +10,7 @@ export default async function Inicio() {
   const total = ns.reduce((s, n) => s + (n.abono ?? 0), 0);
   return (
     <>
-      <header className="franja"><div className="ancho"><div className="fila"><h1>Tus negocios</h1><Salir /></div>{total > 0 && <p>Cobrás {plata(total)} por mes en abonos.</p>}</div></header>
+      <header className="franja"><div className="ancho"><div className="fila"><h1>Tus negocios</h1><span className="fila">{ns.length > 0 && <Link href="/avisos">Avisos</Link>}<Salir /></span></div>{total > 0 && <p>Cobrás {plata(total)} por mes en abonos.</p>}</div></header>
       <main className="ancho pila amplia">
         {ns.length ? <div className="tarjetas">{ns.map((n) => (
           <Link key={n.id} href={`/n/${n.id}`} className="zona pila" style={{ color: "inherit", textDecoration: "none" }}>

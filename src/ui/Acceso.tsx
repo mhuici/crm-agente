@@ -34,6 +34,8 @@ export function Acceso({ nueva, siguiente }: { nueva?: boolean; siguiente: strin
   );
 }
 
+// Al salir, este aparato deja de avisar: puede ser una computadora compartida.
+const apagarAvisos = async () => { try { await (await (await navigator.serviceWorker?.getRegistration("/"))?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* no estaban prendidos */ } };
 export function Salir() {
-  return <button type="button" className="texto" style={{ color: "inherit" }} onClick={async () => { await cliente.signOut(); window.location.assign("/entrar"); }}>Salir</button>;
+  return <button type="button" className="texto" style={{ color: "inherit" }} onClick={async () => { await apagarAvisos(); await cliente.signOut(); window.location.assign("/entrar"); }}>Salir</button>;
 }

@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { avisarPendientes } from "@/lib/avisos/avisar";
 import { despachar } from "@/lib/whatsapp/enviar";
 import { firmaValida, igual, leerCuerpo } from "@/lib/whatsapp/firma";
 import { procesar } from "@/lib/whatsapp/procesar";
@@ -23,7 +24,7 @@ export async function POST(r: Request) {
   let aviso: unknown;
   try { aviso = JSON.parse(new TextDecoder().decode(cuerpo)); } catch { return new Response("No es JSON.", { status: 400 }); }
   const { contestar, confirmar } = await recibir(aviso);
-  after(() => Promise.allSettled([...confirmar.map((x) => despachar(x.negocioId, x.mensajeId)), ...contestar.map((x) => procesar(x.negocioId, x.conversacionId))])
+  after(() => Promise.allSettled([avisarPendientes(), ...confirmar.map((x) => despachar(x.negocioId, x.mensajeId)), ...contestar.map((x) => procesar(x.negocioId, x.conversacionId).finally(avisarPendientes))])
     .then((rs) => { for (const x of rs) if (x.status === "rejected") console.error("Falló algo después de recibir un aviso:", x.reason); }));
   return new Response("ok");
 }

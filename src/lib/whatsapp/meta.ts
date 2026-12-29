@@ -105,6 +105,9 @@ export async function comprobar(c: Canal, pin?: string): Promise<{ numero: strin
   return { numero: n.display_phone_number ?? c.numero_id, nombre: n.verified_name ?? "" };
 }
 
+/** De un archivo que mandó un cliente, el enlace para bajarlo: dura 5 minutos. El archivo dura 7 días. Pedirlo con el número asegura que sea de este canal y no de otro que use la misma clave. */
+export const verArchivo = (c: Canal, id: string) => pedir<{ url?: string; file_size?: number | string }>(encodeURIComponent(id), c.token, { buscar: { phone_number_id: c.numero_id } });
+
 type Componente = { type?: string; format?: string; text?: string; buttons?: unknown };
 /** Plantillas aprobadas. `usable`: a lo sumo lleva un dato en el texto, y ese dato es el nombre del contacto. */
 export async function plantillas(c: Canal): Promise<Plantilla[]> {

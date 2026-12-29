@@ -2,6 +2,7 @@
 import { access, writeFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import pg from "pg";
+import { claveAvisos } from "./clave-avisos.mjs";
 import { migrar } from "./migrar.mjs";
 
 const servidor = process.env.PG_LOCAL ?? "postgres://postgres:x@127.0.0.1:5432";
@@ -22,7 +23,7 @@ if (!existe) {
   await writeFile(".env.local", [
     `DATABASE_URL_ADMIN=${urls.admin}`, `DATABASE_URL=${urls.app}`, `DATABASE_URL_AUTH=${urls.auth}`,
     `BETTER_AUTH_SECRET=${randomBytes(32).toString("base64")}`, "BETTER_AUTH_URL=http://localhost:3000",
-    `CLAVE_CIFRADO=${randomBytes(32).toString("base64")}`, `CRON_SECRET=${randomBytes(24).toString("hex")}`, "",
+    `CLAVE_CIFRADO=${randomBytes(32).toString("base64")}`, `CRON_SECRET=${randomBytes(24).toString("hex")}`, `AVISOS_CLAVE=${claveAvisos()}`, "",
   ].join("\n"));
   console.log("Creado .env.local");
 }
