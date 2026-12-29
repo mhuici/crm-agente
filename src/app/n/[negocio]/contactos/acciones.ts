@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { hacer, type Resultado } from "@/lib/acceso";
+import { hacer, seVuelveAMostrar, type Resultado } from "@/lib/acceso";
 import type { Ctx } from "@/lib/base";
 import { crearTarea, marcarTarea } from "@/lib/dominio/agenda";
 import { anotar, borrarContacto, cambiarContacto, crearContacto, importarContactos, leerMonto, verContacto, type DatosContacto, type FilaImportada, type Revision } from "@/lib/dominio/contactos";
@@ -12,7 +12,7 @@ import { deLocal } from "@/lib/fechas";
 
 async function cambiar<T>(negocio: string, fn: (c: Ctx) => Promise<T>): Promise<Resultado<T>> {
   const r = await hacer(negocio, fn);
-  revalidatePath("/n/[negocio]", "layout");
+  if (seVuelveAMostrar(r)) revalidatePath("/n/[negocio]", "layout");
   return r;
 }
 
@@ -35,8 +35,8 @@ function leer(d: FormData): Partial<DatosContacto> {
   return Object.keys(datos).length ? { ...r, datos } : r;
 }
 
-export async function crear(negocio: string, d: FormData): Promise<Resultado<void>> {
-  return cambiar(negocio, async (c) => { await crearContacto(c, { nombre: "", ...leer(d) }); });
+export async function crear(negocio: string, d: FormData): Promise<Resultado<string>> {
+  return cambiar(negocio, async (c) => (await crearContacto(c, { nombre: "", ...leer(d) })).id);
 }
 export async function guardar(negocio: string, contacto: string, d: FormData): Promise<Resultado<void>> {
   return cambiar(negocio, async (c) => { await cambiarContacto(c, contacto, leer(d)); });

@@ -1,19 +1,25 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Recurso, Servicio } from "@/lib/dominio/agenda";
 import { Formulario } from "@/ui/Formulario";
 import { guardarServicioAccion } from "./acciones";
+import { Dicho } from "./Dicho";
 import { Pausar } from "./Pausar";
 import css from "./ajustes.module.css";
 
 type ServicioV = Omit<Servicio, "precio" | "sena"> & { precio: string; sena: string; resumen: string };
 
 export function Servicios({ negocio, cobra, servicios, recursos }: { negocio: string; cobra: boolean; servicios: ServicioV[]; recursos: Recurso[] }) {
-  const [abierto, setAbierto] = useState<string | null>(null);
+  const [abierto, setAbierto] = useState<string | null>(null), [dicho, setDicho] = useState("");
+  const botones = useRef<Record<string, HTMLButtonElement | null>>({});
+  const abrir = (id: string) => { setAbierto(abierto === id ? null : id); setDicho(""); };
+  // Sin esto el formulario desaparece, la pantalla salta a lo que sigue y no se sabe si quedó.
+  const guardado = (id: string) => { setAbierto(null); setDicho(id); botones.current[id]?.focus(); };
+  const boton = (id: string, texto: string, nombre = "") => <button type="button" ref={(b) => { botones.current[id] = b; }} aria-expanded={abierto === id} onClick={() => abrir(id)}>{abierto === id ? "Cerrar" : texto}<span className={css.lector}> {nombre}</span></button>;
   const nombres = (ids: string[]) => recursos.filter((r) => ids.includes(r.id)).map((r) => r.nombre).join(", ");
   const campos = (s?: ServicioV) => (
-    <Formulario accion={guardarServicioAccion.bind(null, negocio, s?.id)} boton={s ? "Guardar" : "Agregar servicio"} alGuardar={() => setAbierto(null)}>
+    <Formulario accion={guardarServicioAccion.bind(null, negocio, s?.id)} boton={s ? "Guardar" : "Agregar servicio"} alGuardar={() => guardado(s?.id ?? "nuevo")}>
       <label>Nombre<input name="nombre" required maxLength={80} defaultValue={s?.nombre} placeholder="Limpieza facial" /></label>
       <div className={css.par}>
         <label>Minutos que dura<input name="duracion" type="number" inputMode="numeric" required min={5} max={1440} step={1} defaultValue={s?.duracion_min ?? 60} /></label>
@@ -35,14 +41,15 @@ export function Servicios({ negocio, cobra, servicios, recursos }: { negocio: st
         <article key={s.id} className={`${css.ficha} ${s.activo ? "" : css.pausado}`}>
           <div className="fila">
             <div><h3>{s.nombre}{s.activo ? "" : " (en pausa)"}</h3><p className="chico">{s.resumen}{s.recursos.length ? ` · ${nombres(s.recursos)}` : ""}</p></div>
-            <span className="fila"><button type="button" aria-expanded={abierto === s.id} onClick={() => setAbierto(abierto === s.id ? null : s.id)}>{abierto === s.id ? "Cerrar" : "Editar"}<span className={css.lector}> {s.nombre}</span></button>
-              <Pausar negocio={negocio} que="servicio" id={s.id} nombre={s.nombre} activo={s.activo} /></span>
+            <span className="fila" style={{ justifyContent: "start" }}>{boton(s.id, "Editar", s.nombre)}
+              <Pausar negocio={negocio} que="servicio" id={s.id} nombre={s.nombre} activo={s.activo} /><Dicho>{dicho === s.id && "Listo, quedó guardado."}</Dicho></span>
           </div>
           {abierto === s.id && campos(s)}
         </article>
       ))}
       <div className={css.ficha} style={{ border: 0 }}>
-        {abierto === "nuevo" ? <><h3>Servicio nuevo</h3>{campos()}</> : <div><button type="button" onClick={() => setAbierto("nuevo")}>Agregar un servicio</button></div>}
+        <div className="fila" style={{ justifyContent: "start" }}>{abierto === "nuevo" && <h3>Servicio nuevo</h3>}{boton("nuevo", "Agregar un servicio")}<Dicho>{dicho === "nuevo" && "Listo, quedó en la lista."}</Dicho></div>
+        {abierto === "nuevo" && campos()}
       </div>
     </div>
   );

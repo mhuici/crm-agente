@@ -1,13 +1,14 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { exigirPersona, hacer, type Resultado } from "@/lib/acceso";
+import { hacer, personaActual, sinSesion, type Resultado } from "@/lib/acceso";
 import { conNegocio, type Ctx } from "@/lib/base";
 import { ErrorNegocio } from "@/lib/errores";
 import { conectar, desconectar, guardarEspera } from "@/lib/mercadopago/cuenta";
 
 /** Conectar y desconectar hablan con Mercado Pago en el medio: abren el negocio más de una vez, y nunca mientras esperan la respuesta. */
 async function cambiar(negocio: string, fn: (abrir: <T>(f: (c: Ctx) => Promise<T>) => Promise<T>) => Promise<unknown>): Promise<Resultado<void>> {
-  const p = await exigirPersona();
+  const p = await personaActual();
+  if (!p) return sinSesion;
   try { await fn((f) => conNegocio(p.id, negocio, f)); }
   catch (e) { if (e instanceof ErrorNegocio) return { ok: false, error: e.message }; throw e; }
   revalidatePath(`/n/${negocio}`, "layout");

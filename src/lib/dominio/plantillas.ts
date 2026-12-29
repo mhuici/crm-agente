@@ -3,17 +3,17 @@ import type { Modelo } from "./negocios";
 export type ClavePlantilla = "agencia" | "estetica" | "inmobiliaria" | "vacia";
 
 export const PLANTILLAS: Record<ClavePlantilla, Modelo & { rubro: string }> = {
-  agencia: {
-    rubro: "Agencia de marketing",
-    etapas: [{ nombre: "Nuevo" }, { nombre: "Reunión" }, { nombre: "Propuesta enviada" }, { nombre: "Cliente", tipo: "ganada" }, { nombre: "Perdido", tipo: "perdida" }],
-    campos: ["Rubro", "Instagram"],
-    seguimientos: [{ etapa: "Propuesta enviada", dias: 3, texto: "Preguntar si pudo ver la propuesta y si tiene dudas." }],
-  },
   estetica: {
     rubro: "Centro de estética",
     etapas: [{ nombre: "Consulta" }, { nombre: "Turno reservado" }, { nombre: "Atendida", tipo: "ganada" }, { nombre: "No siguió", tipo: "perdida" }],
     campos: ["Tratamiento", "Instagram"],
     seguimientos: [{ etapa: "Atendida", dias: 25, texto: "Preguntar cómo quedó y ofrecer la próxima sesión." }],
+  },
+  agencia: {
+    rubro: "Agencia de marketing",
+    etapas: [{ nombre: "Nuevo" }, { nombre: "Reunión" }, { nombre: "Propuesta enviada" }, { nombre: "Cliente", tipo: "ganada" }, { nombre: "Perdido", tipo: "perdida" }],
+    campos: ["Rubro", "Instagram"],
+    seguimientos: [{ etapa: "Propuesta enviada", dias: 3, texto: "Preguntar si pudo ver la propuesta y si tiene dudas." }],
   },
   inmobiliaria: {
     rubro: "Inmobiliaria",

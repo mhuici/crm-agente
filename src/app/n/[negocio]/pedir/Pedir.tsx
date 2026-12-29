@@ -10,7 +10,7 @@ type Salida = { tipo: "trabajando" } | { tipo: "aviso"; texto: string } | { tipo
 /** La barra para pedirle cosas al agente. El layout la muestra en todas las pantallas del negocio. */
 export function Pedir({ negocio, sugerencias, largo }: { negocio: string; sugerencias: string[]; largo: number }) {
   const router = useRouter();
-  const enEmbudo = usePathname().endsWith("/embudo");
+  const enEmbudo = usePathname() === `/n/${negocio}/embudo`;
   const caja = useRef<HTMLInputElement>(null);
   const previos = useRef<{ pedido: string; respuesta: string }[]>([]);
   const [texto, setTexto] = useState("");

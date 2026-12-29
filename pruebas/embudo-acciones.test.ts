@@ -38,7 +38,7 @@ describe("acciones", () => {
     for (const x of await Promise.all([...configurar(), moverA(a.id, k, e), contactos.crear(a.id, form({ nombre: "X" })), contactos.borrar(a.id, k), contactos.importar(a.id, [{ fila: 1, nombre: "X" }], e, true)])) expect(x).toEqual({ ok: false, error: "No tenés acceso a este negocio." });
     expect(await foto()).toEqual(antes);
     sesion.id = "";
-    await expect(moverA(a.id, k, e)).rejects.toThrow("va a /entrar");
+    expect(await moverA(a.id, k, e)).toMatchObject({ ok: false, error: expect.stringContaining("Se cerró tu sesión") });
   });
   it("cada formulario cambia solo lo que trae y explica lo que está mal", async () => {
     const a = await negocio();

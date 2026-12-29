@@ -20,7 +20,7 @@ export function ElegirHorario({ negocio, servicioId, recursoId, diaInicial, hora
     let vivo = true;
     horariosLibres(negocio, { servicioId, dia, recursoId: recursoId || undefined, excepto }).then(
       (x) => { if (vivo) setR(x.ok ? { de: clave, libres: x.valor } : { de: clave, error: x.error }); },
-      () => { if (vivo) setR({ de: clave, error: "No se pudieron traer los horarios. Revisá la conexión y elegí el día de nuevo." }); });
+      () => { if (vivo) setR({ de: clave, error: "No se pudieron traer los horarios. Fijate si tenés internet y elegí el día de nuevo." }); });
     return () => { vivo = false; };
   }, [negocio, servicioId, recursoId, dia, excepto, clave]);
   const listo = r?.de === clave ? r : null, horas = listo?.libres?.horas ?? [], proximo = listo?.libres?.proximo;

@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import type { Tarea } from "@/lib/dominio/agenda";
 import { Formulario } from "@/ui/Formulario";
+import { intentar } from "@/ui/intentar";
 import { agregarTarea, marcarHecha } from "./acciones";
 import { BuscarContacto } from "./BuscarContacto";
 import css from "./agenda.module.css";
@@ -15,7 +16,7 @@ export function Tareas({ negocio, vence, vencidas, hoy, proximas, hechas }: { ne
   const [aviso, setAviso] = useState<{ texto: string; error?: boolean; tarea?: TareaV } | null>(null);
   const [va, empezar] = useTransition();
   const marcar = (t: TareaV, hecha: boolean) => empezar(async () => {
-    const r = await marcarHecha(negocio, t.id, hecha);
+    const r = await intentar(() => marcarHecha(negocio, t.id, hecha));
     setAviso(r.ok ? (hecha ? { texto: `Hecha: ${t.texto}`, tarea: t } : { texto: `Volvió a la lista: ${t.texto}` }) : { texto: r.error, error: true });
   });
   const fila = (t: TareaV, hecha: boolean, tarde = false) => (

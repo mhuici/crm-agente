@@ -11,7 +11,7 @@ const baseCuenta = () => (process.env.MERCADOPAGO_API_URL || "https://api.mercad
 export class ErrorMercadoPago extends ErrorNegocio {
   constructor(public estado: number | null) {
     super("mercadopago", estado === 401 || estado === 403 ? "La clave de Mercado Pago ya no sirve. Cargá una nueva en Ajustes, Cobros."
-      : estado === null || estado >= 500 || estado === 429 ? "Mercado Pago no está contestando. Probá de nuevo en un rato." : `Mercado Pago no lo aceptó (código ${estado}).`);
+      : estado === null || estado >= 500 || estado === 429 ? "Mercado Pago no está contestando. Probá de nuevo en un rato." : `Mercado Pago no lo aceptó (código ${estado}). Si se repite, avisale a quien te instaló el CRM.`);
   }
 }
 

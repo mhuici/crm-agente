@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import type { Recurso } from "@/lib/dominio/agenda";
 import { Formulario } from "@/ui/Formulario";
+import { intentar } from "@/ui/intentar";
 import { bloquear, desbloquear } from "./acciones";
 import css from "./ajustes.module.css";
 
@@ -16,7 +17,7 @@ export function Bloqueos({ negocio, bloqueos, recursos, hoy }: { negocio: string
     <div className="pila">
       {bloqueos.length ? <ul className="lista">{bloqueos.map((b) => (
         <li key={b.id}><span>{b.motivo}<br /><span className="chico">{b.cuando}{recursos.length > 1 ? ` · ${b.quien}` : ""}</span></span>
-          <button type="button" disabled={va} aria-label={`Quitar ${b.motivo}, ${b.cuando}`} onClick={() => empezar(async () => { const r = await desbloquear(negocio, b.id); setAviso(r.ok ? "" : r.error); })}>Quitar</button></li>))}</ul>
+          <button type="button" disabled={va} aria-label={`Quitar ${b.motivo}, ${b.cuando}`} onClick={() => empezar(async () => { const r = await intentar(() => desbloquear(negocio, b.id)); setAviso(r.ok ? "" : r.error); })}>Quitar</button></li>))}</ul>
         : <p className="chico">No hay ninguno cargado.</p>}
       <Formulario boton="Bloquear" listo="Listo, esos horarios ya no se ofrecen." accion={async (d) => { const r = await bloquear(negocio, d); setAviso(r.ok ? r.valor : ""); return r; }}>
         <label>Motivo<input name="motivo" maxLength={120} placeholder="Feriado, vacaciones, arreglos" /></label>

@@ -51,7 +51,7 @@ export function Importar({ negocio, etapas, campos }: { negocio: string; etapas:
       try {
         const r = await importar(negocio, xs, etapa, guardar);
         if (r.ok) { setRevision(r.valor); setListo(guardar); } else setError(r.error);
-      } catch (e) { unstable_rethrow(e); setError("No se pudo mandar. Revisá la conexión y probá de nuevo. Si ya se había guardado, los repetidos no se cargan dos veces."); }
+      } catch (e) { unstable_rethrow(e); setError("No se pudo mandar. Fijate si tenés internet y probá de nuevo. Si ya se había guardado, los repetidos no se cargan dos veces."); }
     });
   };
 

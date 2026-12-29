@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { hacer, type Resultado } from "@/lib/acceso";
+import { hacer, seVuelveAMostrar, type Resultado } from "@/lib/acceso";
 import { avisarPendientes } from "@/lib/avisos/avisar";
 import { esUuid, type Ctx } from "@/lib/base";
 import { ErrorNegocio } from "@/lib/errores";
@@ -15,7 +15,7 @@ import { borrarRespuesta, guardarRespuesta } from "@/lib/whatsapp/respuestas";
 // Lo que llega del navegador puede ser cualquier cosa, aunque los tipos digan otra.
 async function conCharla<T>(negocio: string, contactoId: string, fn: (c: Ctx) => Promise<T>): Promise<Resultado<T>> {
   const r = await hacer(negocio, async (c) => { if (!esUuid(contactoId)) throw new ErrorNegocio("no_esta", "Esa charla no existe o ya no está."); return fn(c); });
-  revalidatePath(`/n/${negocio}/chats`);
+  if (seVuelveAMostrar(r)) revalidatePath(`/n/${negocio}/chats`);
   return r;
 }
 const idValido = (id: string) => { if (!esUuid(id)) throw new ErrorNegocio("dato_invalido", "No se pudo mandar. Recargá la página y probá de nuevo."); return id; };
@@ -66,11 +66,11 @@ export async function leida(negocio: string, contactoId: string): Promise<void> 
 
 export async function guardarRapida(negocio: string, id: string | null, d: FormData): Promise<Resultado<void>> {
   const r = await hacer(negocio, (c) => guardarRespuesta(c, { id, titulo: d.get("titulo"), texto: d.get("texto") }));
-  revalidatePath(`/n/${negocio}/chats`);
+  if (seVuelveAMostrar(r)) revalidatePath(`/n/${negocio}/chats`);
   return r;
 }
 export async function borrarRapida(negocio: string, id: string): Promise<Resultado<void>> {
   const r = await hacer(negocio, (c) => borrarRespuesta(c, id));
-  revalidatePath(`/n/${negocio}/chats`);
+  if (seVuelveAMostrar(r)) revalidatePath(`/n/${negocio}/chats`);
   return r;
 }

@@ -2,6 +2,8 @@
 import { useState, useTransition } from "react";
 import type { Recurso } from "@/lib/dominio/agenda";
 import { DIAS, revisarTramos, type Tramo } from "@/lib/dominio/tramos";
+import { intentar } from "@/ui/intentar";
+import { useSinGuardar } from "@/ui/sinGuardar";
 import { guardarSemana } from "./acciones";
 import css from "./ajustes.module.css";
 
@@ -32,19 +34,22 @@ function Semana({ negocio, recursoId, inicial }: { negocio: string; recursoId: s
   const [aviso, setAviso] = useState<{ ok: boolean; texto: string } | null>(null);
   const [va, empezar] = useTransition();
   const cambio = JSON.stringify(dias) !== guardado;
+  useSinGuardar(cambio);
   const mal = dias.map(revisarTramos);
   const poner = (d: number, ts: Tramo[]) => { setDias(dias.map((x, i) => (i === d ? ts : x))); setAviso(null); };
   const guardar = () => {
     const conError = ORDEN.find((d) => mal[d]);
     if (conError !== undefined) { setAviso({ ok: false, texto: `Falta corregir el ${DIAS[conError].toLowerCase()}.` }); return; }
     empezar(async () => {
-      const r = await guardarSemana(negocio, recursoId, dias.flatMap((ts, dia) => ts.map((t) => ({ dia, ...t }))));
+      const r = await intentar(() => guardarSemana(negocio, recursoId, dias.flatMap((ts, dia) => ts.map((t) => ({ dia, ...t })))));
       if (r.ok) setGuardado(JSON.stringify(dias));
       setAviso(r.ok ? { ok: true, texto: "Guardado" } : { ok: false, texto: r.error });
     });
   };
+  // El botón que se tocó desaparece: el foco pasa a uno del mismo día.
+  const enfocar = (desde: HTMLElement, cual: string) => desde.closest("[role=group]")?.querySelector<HTMLElement>(cual)?.focus();
   return (
-    <div className="pila">
+    <div>
       <div>{ORDEN.map((d) => (
         <div key={d} className={css.dia} role="group" aria-label={DIAS[d]}>
           <h3>{DIAS[d]}</h3>
@@ -55,19 +60,19 @@ function Semana({ negocio, recursoId, inicial }: { negocio: string; recursoId: s
                 <input type="time" aria-label={`${DIAS[d]}, desde`} value={t.desde} onChange={(e) => poner(d, dias[d].map((x, j) => (j === i ? { ...x, desde: e.target.value } : x)))} />
                 <span>a</span>
                 <input type="time" aria-label={`${DIAS[d]}, hasta`} value={t.hasta} onChange={(e) => poner(d, dias[d].map((x, j) => (j === i ? { ...x, hasta: e.target.value } : x)))} />
-                <button type="button" className="texto" aria-label={`Quitar de ${t.desde} a ${t.hasta} del ${DIAS[d].toLowerCase()}`} onClick={() => poner(d, dias[d].filter((_, j) => j !== i))}>Quitar</button>
+                <button type="button" className="texto" aria-label={`Quitar de ${t.desde} a ${t.hasta} del ${DIAS[d].toLowerCase()}`} onClick={(e) => { enfocar(e.currentTarget, "[data-agregar]"); poner(d, dias[d].filter((_, j) => j !== i)); }}>Quitar</button>
               </div>
             ))}
             {mal[d] && <p className="error" role="alert">{mal[d]}</p>}
             <div className={css.acciones}>
-              <button type="button" className="texto" onClick={() => poner(d, [...dias[d], siguienteTramo(dias[d])])}>Agregar horario<span className={css.lector}> el {DIAS[d].toLowerCase()}</span></button>
+              <button type="button" className="texto" data-agregar onClick={() => poner(d, [...dias[d], siguienteTramo(dias[d])])}>Agregar horario<span className={css.lector}> el {DIAS[d].toLowerCase()}</span></button>
               <button type="button" className="texto" aria-expanded={copiando === d} onClick={() => setCopiando(copiando === d ? null : d)}>Copiar a otros días<span className={css.lector}> el {DIAS[d].toLowerCase()}</span></button>
             </div>
-            {copiando === d && <Copiar de={d} alCopiar={(a) => { setDias(dias.map((x, i) => (a.includes(i) ? dias[d].map((t) => ({ ...t })) : x))); setCopiando(null); setAviso(null); }} />}
+            {copiando === d && <Copiar de={d} alCopiar={(a, boton) => { enfocar(boton, "[aria-expanded]"); setDias(dias.map((x, i) => (a.includes(i) ? dias[d].map((t) => ({ ...t })) : x))); setCopiando(null); setAviso(null); }} />}
           </div>
         </div>
       ))}</div>
-      <div className={css.guardar}>
+      <div className={css.guardar} data-pendiente={cambio || undefined}>
         <button type="button" className="primario" disabled={va || !cambio} onClick={guardar}>{va ? "Un momento…" : "Guardar horarios"}</button>
         <span role="status">{aviso ? <span className={aviso.ok ? "bien" : "error"}>{aviso.texto}</span> : cambio ? <span className="chico">Hay cambios sin guardar.</span> : null}</span>
       </div>
@@ -75,7 +80,7 @@ function Semana({ negocio, recursoId, inicial }: { negocio: string; recursoId: s
   );
 }
 
-function Copiar({ de, alCopiar }: { de: number; alCopiar: (a: number[]) => void }) {
+function Copiar({ de, alCopiar }: { de: number; alCopiar: (a: number[], boton: HTMLElement) => void }) {
   const [a, setA] = useState<number[]>([]);
   const otros = ORDEN.filter((d) => d !== de);
   return (
@@ -83,7 +88,7 @@ function Copiar({ de, alCopiar }: { de: number; alCopiar: (a: number[]) => void 
       <legend className={css.lector}>Copiar el {DIAS[de].toLowerCase()} a</legend>
       <div className={css.opciones}>{otros.map((d) => <label key={d} className="linea"><input type="checkbox" checked={a.includes(d)} onChange={(e) => setA(e.target.checked ? [...a, d] : a.filter((x) => x !== d))} />{DIAS[d]}</label>)}</div>
       <p className="chico">Reemplaza lo que tengan esos días.</p>
-      <div><button type="button" disabled={!a.length} onClick={() => alCopiar(a)}>Copiar</button></div>
+      <div><button type="button" disabled={!a.length} onClick={(e) => alCopiar(a, e.currentTarget)}>Copiar</button></div>
     </fieldset>
   );
 }

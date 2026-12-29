@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { exigirAdmin, hacer, type Resultado } from "@/lib/acceso";
+import { exigirAdmin, hacer, seVuelveAMostrar, type Resultado } from "@/lib/acceso";
 import type { Ctx } from "@/lib/base";
 import { borrarCampo, borrarEtapa, cambiarCampo, cambiarEtapa, correrEtapa, crearCampo, crearEtapa, type Etapa } from "@/lib/dominio/contactos";
 import { borrarSeguimiento, guardarSeguimiento } from "@/lib/dominio/seguimientos";
@@ -8,7 +8,7 @@ import { ErrorNegocio } from "@/lib/errores";
 
 async function administrar<T>(negocio: string, fn: (c: Ctx) => Promise<T>): Promise<Resultado<T>> {
   const r = await hacer(negocio, (c) => { exigirAdmin(c); return fn(c); });
-  revalidatePath("/n/[negocio]", "layout");
+  if (seVuelveAMostrar(r)) revalidatePath("/n/[negocio]", "layout");
   return r;
 }
 const texto = (d: FormData, k: string) => String(d.get(k) ?? "").trim();

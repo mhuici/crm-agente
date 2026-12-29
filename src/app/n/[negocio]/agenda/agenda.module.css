@@ -47,7 +47,7 @@
 .fila[data-estado=ausente]{background:var(--falto);border-left-color:var(--bad)}
 .fila>span:nth-child(2){flex:1;overflow-wrap:anywhere}.fila b{font-weight:600}
 .fila small,.reloj small,.filaBloqueo small,.tarea small{display:block;font-size:14px;color:var(--mut)}
-.reloj{font-weight:600;flex:none;width:46px}.reloj small{font-weight:400}
+.reloj{font-weight:600;flex:none;min-width:46px}.reloj small{font-weight:400}
 .marca{font-size:14px;font-weight:600;flex:0 1 auto;max-width:42%;text-align:right}
 .filaBloqueo{padding:10px 12px;border:1px solid var(--line);border-radius:6px;background:repeating-linear-gradient(45deg,var(--zone) 0 7px,var(--line) 7px 8px)}
 .filaBloqueo b,.filaBloqueo small{display:table;font-weight:500}

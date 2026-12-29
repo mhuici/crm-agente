@@ -1,7 +1,7 @@
 "use client";
-import { unstable_rethrow } from "next/navigation";
 import { useOptimistic, useState, useTransition } from "react";
 import { Formulario } from "@/ui/Formulario";
+import { intentar } from "@/ui/intentar";
 import { agregarTarea, tildarTarea } from "../acciones";
 import s from "../contactos.module.css";
 
@@ -12,9 +12,8 @@ export function Tareas({ negocio, contacto, tareas, sugerida }: { negocio: strin
   const [error, setError] = useState("");
   const cambiar = (t: Tarea) => empezar(async () => {
     tildar(t.id); setError("");
-    let r;
-    try { r = await tildarTarea(negocio, t.id, !t.hecha); } catch (e) { unstable_rethrow(e); }
-    if (!r?.ok) setError(r?.error ?? "No se pudo guardar. Revisá la conexión y probá de nuevo.");
+    const r = await intentar(() => tildarTarea(negocio, t.id, !t.hecha));
+    if (!r.ok) setError(r.error);
   });
   const lista = (hechas: boolean) => <ul className="lista">{ts.filter((t) => t.hecha === hechas).map((t) => (
     <li key={t.id}><label className="linea"><input type="checkbox" checked={t.hecha} onChange={() => cambiar(t)} /><span className={s.texto}>{t.texto}<br /><span className={t.vencio && !t.hecha ? s.vencio : "chico"}>{t.vencio && !t.hecha && "Venció: "}{t.cuando}</span></span></label></li>))}</ul>;

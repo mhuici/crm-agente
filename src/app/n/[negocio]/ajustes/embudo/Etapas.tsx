@@ -1,8 +1,8 @@
 "use client";
-import { unstable_rethrow } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Dialogo } from "@/ui/Dialogo";
 import { Formulario } from "@/ui/Formulario";
+import { intentar } from "@/ui/intentar";
 import { personas } from "../../contactos/textos";
 import { agregarEtapa, correr, guardarEtapa, quitarEtapa } from "./acciones";
 import s from "./ajustes.module.css";
@@ -24,9 +24,8 @@ export function Etapas({ negocio, etapas }: { negocio: string; etapas: Etapa[] }
     if (moviendo) return;
     ultimo.current = b; setError("");
     empezar(async () => {
-      let r;
-      try { r = await correr(negocio, id, hacia); } catch (x) { unstable_rethrow(x); }
-      if (!r?.ok) setError(r?.error ?? "No se pudo guardar. Revisá la conexión y probá de nuevo.");
+      const r = await intentar(() => correr(negocio, id, hacia));
+      if (!r.ok) setError(r.error);
     });
   };
   // Al cambiar de lugar o quedar apagado, el botón pierde el foco y con el teclado hay que empezar de nuevo.

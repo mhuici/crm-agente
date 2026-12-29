@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { z } from "zod";
-import { exigirAdmin, exigirPersona, hacer, type Resultado } from "@/lib/acceso";
+import { exigirAdmin, hacer, personaActual, sinSesion, type Resultado } from "@/lib/acceso";
 import { conNegocio, type Ctx } from "@/lib/base";
 import { activarSaber, borrarSaber, descartarDuda, guardarSaber } from "@/lib/dominio/saber";
 import { ErrorNegocio } from "@/lib/errores";
@@ -57,7 +57,9 @@ const comoAdmin = (personaId: string, id: string) => <T>(fn: (c: Ctx) => Promise
 /** Lo deja en marcha y vuelve enseguida: las charlas siguen después de responder, y la pantalla va mirando cómo viene. */
 export async function tomarExamen(id: string): Promise<Resultado<void>> {
   if (!process.env.ANTHROPIC_API_KEY) return { ok: false, error: "Todavía no se puede: falta conectar la IA." };
-  const p = await exigirPersona(), r = await hacer(id, empezar);
+  const p = await personaActual();
+  if (!p) return sinSesion;
+  const r = await hacer(id, empezar);
   if (!r.ok) return r;
   after(() => rendir(comoAdmin(p.id, id), r.valor).catch((e) => console.error("El examen no terminó:", e)));
   revalidatePath(`/n/${id}/ajustes/agente`);
@@ -72,7 +74,8 @@ export type RespuestaDePrueba = { texto: string; motivo?: string; hizo: string[]
 
 /** No usa `hacer`: mientras la IA piensa no puede haber una transacción abierta. */
 export async function probarAgente(id: string, crudo: z.input<typeof Prueba>): Promise<Resultado<RespuestaDePrueba>> {
-  const p = await exigirPersona(), d = Prueba.safeParse(crudo);
+  const p = await personaActual(), d = Prueba.safeParse(crudo);
+  if (!p) return sinSesion;
   if (!d.success) return { ok: false, error: "No se entendió el mensaje. Empezá la prueba de nuevo." };
   try {
     const r = await probar(comoAdmin(p.id, id), d.data);
