@@ -11,6 +11,7 @@ export const dia = (d: Date, zona = ZONA) => local(d, zona).slice(0, 10);
 export function deLocal(s: string, zona = ZONA): Date {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s)) return new Date(NaN);
   const pedido = Date.parse(`${s}:00Z`);
+  if (Number.isNaN(pedido)) return new Date(NaN);
   let t = pedido;
   for (let i = 0; i < 2; i++) t += pedido - Date.parse(`${local(new Date(t), zona)}:00Z`);
   return new Date(t);
