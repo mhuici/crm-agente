@@ -1,4 +1,5 @@
 import { after } from "next/server";
+import { avisarPendientes } from "@/lib/avisos/avisar";
 import { ErrorNegocio } from "@/lib/errores";
 import { mandarAnuncio, procesarPago } from "@/lib/mercadopago/cobrar";
 import { claves } from "@/lib/mercadopago/cuenta";
@@ -27,7 +28,10 @@ export async function POST(r: Request, { params }: RouteContext<"/api/mercadopag
   if (!pagoId || !/^\d{1,30}$/.test(pagoId)) return new Response("ok"); // de otra cosa no hay nada que hacer
   try {
     const m = await procesarPago(negocio, k.token, pagoId);
-    if (m) after(() => mandarAnuncio(negocio, m).catch((e) => console.error("No se pudo avisar de un pago:", e)));
+    after(async () => {
+      if (m) await mandarAnuncio(negocio, m).catch((e) => console.error("No se pudo avisar de un pago:", e));
+      await avisarPendientes(); // si el pago vino con un problema, la charla quedó para una persona
+    });
   } catch (e) {
     if (!(e instanceof ErrorNegocio)) throw e;
     return new Response("Todavía no se pudo mirar ese pago.", { status: 503 });

@@ -19,7 +19,7 @@ textarea{min-height:92px;resize:vertical}
 .franja .ancho{padding-block:18px 16px;display:grid;gap:14px}.franja p{color:#dbe3ff}
 .fila{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between}
 .solapas{border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:3}
-.solapas .ancho{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.solapas .ancho{position:relative;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 .solapas a{flex:none;padding:12px 10px;min-height:44px;color:var(--mut);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
 .solapas a[aria-current]{color:var(--ink);border-color:var(--cob)}
 main{padding-block:20px 48px}

@@ -12,6 +12,8 @@ export function examinado({ system, messages }, mal = {}) {
   if (Array.isArray(ultimo)) {
     const r = String(ultimo[0].content), h = /^(\S+) (\d{4}-(\d\d)-(\d\d)): (?:con [^:]+: )?(\d\d:\d\d)/.exec(r);
     if (h) return messages.length > 3 ? usa("reservar_turno", { servicio: servicioDe(sistema, messages), dia_semana: h[1], fecha: h[2], hora: h[5] }) : dice(`El primero que tengo es el ${h[1]} ${+h[4]}/${+h[3]} a las ${h[5]}. ¿Te sirve?`);
+    const g = /^Lugar guardado \(T\d\): (.+?)\. TODAVÍA NO[\s\S]*falta la seña de ([$\s\d.]*\d)[\s\S]*Enlace para pagarla: (\S+)/.exec(r);
+    if (g) return dice(`Te guardé el lugar: ${g[1]}. Se confirma cuando pagues la seña de ${g[2]} acá: ${g[3]}`);
     const t = /^Reservado \(T\d\): (.+)$/.exec(r);
     return t ? dice(`¡Listo! Quedó reservado: ${t[1]}`) : pasa("No hay lugar en estos días");
   }

@@ -57,7 +57,7 @@ export default async function PaginaResumen({ params, searchParams }: PageProps<
       detalle: agenda ? valen(agenda.faltaron) : [], que: <>Turnos de esta semana marcados como “No vino” en la agenda. Los que cancelaron antes no cuentan. {precio}</> },
   ];
   if (admin) datos.push({ titulo: "Señas cobradas", valor: senas && plata(senas.plata), compara: comparar(senas?.plata, antes.senas?.plata, plata), detalle: senas?.n ? [cuantos(senas.n, "seña", "señas")] : [],
-    falta: sinDato("senas", "Todavía no se cobran señas por acá. Se empieza a contar cuando conectes una cuenta para cobrarlas."),
+    falta: sinDato("senas", <>Todavía no se cobran señas por acá. {ir("ajustes/cobros", "Conectar Mercado Pago")}</>),
     que: <>Señas que entraron esta semana, por el día en que se pagaron. Las que se devolvieron no cuentan.</> });
 
   const falta = [!r.tiene.whatsapp && ["ajustes/whatsapp", "Conectar WhatsApp"], !r.tiene.servicios && ["ajustes/agenda", "Cargar los servicios con sus precios"], !r.tiene.horarios && ["ajustes/agenda", "Cargar los horarios de atención"], !r.tiene.agente && ["ajustes/agente", "Prender el agente"]].filter((x) => x !== false);
