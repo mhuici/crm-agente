@@ -1,0 +1,5 @@
+.botones{display:flex;flex:none;gap:4px}
+.botones button{min-width:44px;padding:0 12px}
+.texto{flex:1 1 160px;overflow-wrap:anywhere}
+.corte{border-top:1px solid var(--line);margin-top:18px;padding-top:18px}
+.dos{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;align-items:start}
