@@ -13,7 +13,7 @@ type Dato = Record<string, unknown>;
 const lista = (x: unknown) => (Array.isArray(x) ? x : []).filter((y): y is Dato => !!y && typeof y === "object");
 const dato = (x: unknown): Dato => (x && typeof x === "object" ? (x as Dato) : {});
 // Postgres no guarda el carácter nulo.
-const texto = (x: unknown, max = 5000) => (typeof x === "string" ? x : typeof x === "number" ? String(x) : "").replaceAll("\0", "").trim().slice(0, max);
+const texto = (x: unknown, max = 5000) => (typeof x === "string" ? x : typeof x === "number" ? String(x) : "").replaceAll("\0", "").trim().slice(0, max).toWellFormed();
 
 export interface Pendiente { negocioId: string; conversacionId: string }
 export interface Recibido { contestar: Pendiente[]; confirmar: { negocioId: string; mensajeId: string }[] }

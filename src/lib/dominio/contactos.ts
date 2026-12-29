@@ -226,7 +226,7 @@ export async function anotar(c: Ctx, contactoId: string, texto: string, autor: A
 /** Borra a la persona y todo lo suyo, también lo que quedó en el registro para deshacer. Solo desde la pantalla y quien administra: ningún agente llama a esto. */
 export async function borrarContacto(c: Ctx, id: string): Promise<void> {
   // Tomarlos antes evita que entre un mensaje a mitad del borrado.
-  await verContacto(c, id, true);
+  const k = await verContacto(c, id, true);
   if (c.rol === "equipo") throw new ErrorNegocio("sin_permiso", "Borrar a una persona lo hace quien administra el negocio.");
   await c.q("select 1 from conversacion where contacto_id = $1 for update", [id]);
   await c.q("select 1 from turno where contacto_id = $1 order by id for update", [id]);
@@ -235,7 +235,7 @@ export async function borrarContacto(c: Ctx, id: string): Promise<void> {
   await c.q("delete from mensaje where conversacion_id in (select id from conversacion where contacto_id = $1)", [id]);
   for (const t of ["duda", "conversacion", "seguimiento_hecho", "nota", "turno", "tarea"]) await c.q(`delete from ${t} where contacto_id = $1`, [id]);
   await c.q("delete from contacto where id = $1", [id]);
-  await c.q("select olvidar_contacto($1)", [id]);
+  await c.q("select olvidar_contacto($1, $2, $3, $4)", [id, k.nombre, k.telefono, k.correo]);
 }
 
 export async function crearEtapa(c: Ctx, nombre: string, d: { tipo?: Etapa["tipo"]; despuesDe?: string } = {}): Promise<Etapa> {

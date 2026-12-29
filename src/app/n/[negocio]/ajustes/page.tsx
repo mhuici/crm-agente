@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { abrir } from "@/lib/acceso";
+import { abrirAdmin } from "@/lib/acceso";
 import { miembros, verNegocio } from "@/lib/dominio/negocios";
 import { Formulario } from "@/ui/Formulario";
 import { guardarAbono, guardarNegocio, sacarMiembro } from "./acciones";
@@ -10,7 +10,7 @@ const ROLES: Record<string, string> = { implementador: "Implementador", duenio: 
 
 export default async function PaginaAjustes({ params }: PageProps<"/n/[negocio]/ajustes">) {
   const { negocio } = await params;
-  const { n, gente, abono, implementa, yo } = await abrir(negocio, async (c) => ({
+  const { n, gente, abono, implementa, yo } = await abrirAdmin(negocio, async (c) => ({
     n: await verNegocio(c), gente: await miembros(c), implementa: c.rol === "implementador", yo: c.usuarioId,
     abono: (await c.q<{ monto: number }>("select monto from abono"))[0]?.monto,
   }));

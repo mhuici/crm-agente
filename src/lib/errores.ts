@@ -26,6 +26,7 @@ export function traducir(e: unknown): unknown {
   if (e.message === "cambio_posterior") return new ErrorNegocio("cambio_posterior", "No se puede deshacer: alguien cambió algo después.");
   if (e.message === "invitacion_vencida") return new ErrorNegocio("invitacion_vencida", "La invitación venció o ya se usó. Pedí una nueva.");
   if (code === "23503") return new ErrorNegocio("en_uso", "No se puede: hay otros datos que dependen de esto.");
-  if (code === "23514" || code === "22P02" || code === "22003" || code === "22001") return new ErrorNegocio("dato_invalido", "Hay un dato con un formato que no sirve.");
+  // Un número, una fecha o una letra que la base no puede guardar. 22021 y 22P05 son el carácter nulo, que viene al pegar desde algunos programas.
+  if (code && ["23514", "22P02", "22003", "22001", "22007", "22008", "22021", "22P05"].includes(code)) return new ErrorNegocio("dato_invalido", "Hay un dato con un formato que no sirve.");
   return e;
 }

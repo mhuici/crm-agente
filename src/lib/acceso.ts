@@ -5,7 +5,10 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { conNegocio, pool, type Ctx } from "./base";
-import { ErrorNegocio } from "./errores";
+import { ErrorNegocio, sinAcceso } from "./errores";
+
+/** El nombre lo ve todo el equipo, en cada mensaje. Se corta acá porque el límite de la pantalla se saltea armando el pedido. La foto no se usa. */
+const prolijo = async <T extends { name?: string }>(u: T) => ({ data: { ...u, ...(u.name && { name: u.name.trim().slice(0, 80) }), image: null } });
 
 function crear() {
   return betterAuth({
@@ -16,6 +19,7 @@ function crear() {
     emailAndPassword: { enabled: true, minPasswordLength: 10, maxPasswordLength: 128 },
     session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
     rateLimit: { enabled: true, storage: "database" },
+    databaseHooks: { user: { create: { before: prolijo }, update: { before: prolijo } } },
     plugins: [nextCookies()],
   });
 }
@@ -40,6 +44,12 @@ export async function abrir<T>(negocioId: string, fn: (c: Ctx) => Promise<T>): P
   try { return await conNegocio(p.id, negocioId, fn); }
   catch (e) { if (e instanceof ErrorNegocio && e.codigo === "sin_acceso") notFound(); throw e; }
 }
+
+/** Para páginas de quien administra. El marco y la página se arman a la vez, así que cada página lo controla: que el marco diga "no encontrado" no frena lo que ella manda. */
+export const abrirAdmin = <T>(negocioId: string, fn: (c: Ctx) => Promise<T>): Promise<T> => abrir(negocioId, async (c) => {
+  if (c.rol === "equipo") throw sinAcceso();
+  return fn(c);
+});
 
 export type Resultado<T = undefined> = { ok: true; valor: T } | { ok: false; error: string };
 

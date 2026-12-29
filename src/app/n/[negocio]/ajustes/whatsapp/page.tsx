@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { abrir } from "@/lib/acceso";
+import { abrirAdmin } from "@/lib/acceso";
 import { verNegocio } from "@/lib/dominio/negocios";
 import { fechaCorta } from "@/lib/fechas";
 import { canalActual } from "@/lib/whatsapp/canal";
@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "WhatsApp" };
 export default async function WhatsApp({ params }: PageProps<"/n/[negocio]/ajustes/whatsapp">) {
   const { negocio } = await params;
   // A la pantalla va solo lo que se muestra: la clave no sale de acá.
-  const d = await abrir(negocio, async (c) => {
+  const d = await abrirAdmin(negocio, async (c) => {
     const g = await canalActual(c);
     const [{ ultimo }] = await c.q<{ ultimo: Date | null }>("select max(ultimo_cliente_en) as ultimo from conversacion where canal_id = $1", [g?.id ?? null]);
     return { zona: (await verNegocio(c)).zona, canal: g && { numero: g.numero, numero_id: g.numero_id, cuenta_id: g.cuenta_id }, ultimo };
