@@ -19,7 +19,7 @@ export class ErrorMeta extends ErrorNegocio {
 
 const EXPLICACIONES: [number[], string][] = [
   [[0, 190], "La clave de WhatsApp venció o ya no sirve. Hay que cargar una nueva en Ajustes, WhatsApp."],
-  [[3, 10, 131005], "La clave no tiene permiso para usar este número."],
+  [[3, 10, 131005], "La clave no tiene permiso para usar este número. Hay que generar otra como dicen los pasos de Ajustes, WhatsApp."],
   [[33], "Meta no encuentra ese número."],
   [[4, 80007, 130429, 131048, 131056, 131064], "WhatsApp está frenando los envíos porque se mandaron muchos. Probá de nuevo en un rato."],
   [[2, 131016, 133004], "WhatsApp está con problemas en este momento. Probá de nuevo en un rato."],
@@ -38,7 +38,7 @@ const EXPLICACIONES: [number[], string][] = [
   [[133005], "El PIN no coincide con el que ya tiene ese número."],
   [[133016], "Hubo demasiados intentos de registrar ese número. Meta lo bloquea hasta 3 días."],
 ];
-export const explicar = (n: number | null) => EXPLICACIONES.find(([ns]) => n !== null && ns.includes(n))?.[1] ?? (n !== null && n >= 200 && n < 300 ? "La clave no tiene permiso para usar este número." : `WhatsApp no lo aceptó${n === null ? "" : ` (código ${n})`}.`);
+export const explicar = (n: number | null) => EXPLICACIONES.find(([ns]) => n !== null && ns.includes(n))?.[1] ?? (n !== null && n >= 200 && n < 300 ? "La clave no tiene permiso para usar este número. Hay que generar otra como dicen los pasos de Ajustes, WhatsApp." : `WhatsApp no lo aceptó${n === null ? "" : ` (código ${n})`}. Si se repite, avisale a quien te instaló el CRM.`);
 
 const REINTENTABLES = [4, 80007, 130429, 131016, 131056, 133004];
 const SIN_CONEXION = ["ECONNREFUSED", "ENOTFOUND", "EAI_AGAIN", "ENETUNREACH", "EHOSTUNREACH", "UND_ERR_CONNECT_TIMEOUT"];

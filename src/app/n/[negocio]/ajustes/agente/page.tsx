@@ -80,7 +80,7 @@ export default async function PaginaAgente({ params, searchParams }: PageProps<"
               </ul>
               <p>Los precios de cada servicio van en <Link href={`${base}/agenda`}>Servicios y horarios</Link>. No escribas nada que un cliente no pueda leer: costos, claves o datos de otras personas.</p>
             </details>
-            <Formulario accion={guardarInfo.bind(null, negocio)} boton="Guardar" listo="Guardado. El agente ya lo usa.">
+            <Formulario accion={guardarInfo.bind(null, negocio)} boton="Guardar" listo="Guardado. El agente ya lo usa." cuidar>
               <label>Información del negocio<textarea name="info" className={css.info} maxLength={8000} defaultValue={n.info} placeholder={"Estamos en Av. Siempreviva 742, timbre 2.\nAtendemos de lunes a viernes de 10 a 19.\nPagando en efectivo hay 10% de descuento.\nPara cancelar, avisar un día antes."} /></label>
             </Formulario>
           </section>

@@ -31,7 +31,7 @@ const esDia = (d: string) => /^2\d{3}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Dat
 /** Sin segundos: un turno a las 10:00:30 taparía el de las 11:00. Más de dos años para cualquier lado es un año mal escrito. */
 function enPunto(d: Date): Date {
   const t = Math.floor(d.getTime() / 60_000) * 60_000;
-  if (Number.isNaN(t) || Math.abs(t - Date.now()) > 2 * 366 * 864e5) throw invalido("La fecha del turno no es válida.");
+  if (Number.isNaN(t) || Math.abs(t - Date.now()) > 2 * 366 * 864e5) throw invalido("La fecha del turno no es válida. Revisá el día y el año.");
   return new Date(t);
 }
 
@@ -159,7 +159,7 @@ export async function reservar(c: Ctx, d: { servicioId: string; contactoId: stri
     if (!recursoId) throw noEsta("La agenda");
   } else {
     recursoId = (await huecosA(c, inicio, { servicioId: s.id, recursos: pueden }))[0]?.recurso_id;
-    if (!recursoId) throw new ErrorNegocio("turno_no_disponible", "Ese horario no está disponible.");
+    if (!recursoId) throw new ErrorNegocio("turno_no_disponible", "Ese horario no está disponible. Elegí otro.");
   }
   await soltarVencidos(c, recursoId, inicio, new Date(inicio.getTime() + s.duracion_min * 60_000));
   const [t] = await c.intentar(() => c.q<{ id: string }>(
@@ -174,7 +174,7 @@ export async function reprogramar(c: Ctx, id: string, inicio: Date, o: { recurso
   const nuevo = enPunto(inicio);
   const t = await tomarTurno(c, id);
   if (t.estado === "retenido" && t.vence_en! <= new Date()) throw new ErrorNegocio("turno_cerrado", "Se terminó el tiempo para pagar la seña: ese lugar ya no está guardado.");
-  if (t.estado !== "reservado" && t.estado !== "retenido") throw new ErrorNegocio("turno_cerrado", "Solo se reprograma un turno reservado.");
+  if (t.estado !== "reservado" && t.estado !== "retenido") throw new ErrorNegocio("turno_cerrado", "Ese turno ya no está reservado: puede que alguien lo haya cambiado recién. Cerrá la ventana y fijate en la agenda.");
   let recursoId = o.recursoId ?? t.recurso_id;
   if (o.aunqueNoEsteLibre) {
     await tomarAgendas(c, t.servicio_id, recursoId, t.recurso_id);
@@ -182,7 +182,7 @@ export async function reprogramar(c: Ctx, id: string, inicio: Date, o: { recurso
     if (!t.servicio_id) throw new ErrorNegocio("turno_no_disponible", "Ese turno no tiene servicio: reprogramalo desde la agenda.");
     const libres = await huecosA(c, nuevo, { servicioId: t.servicio_id, recursos: await tomarAgendas(c, t.servicio_id, o.recursoId, t.recurso_id), excepto: id });
     const h = libres.find((x) => x.recurso_id === t.recurso_id) ?? libres[0];
-    if (!h) throw new ErrorNegocio("turno_no_disponible", "Ese horario no está disponible.");
+    if (!h) throw new ErrorNegocio("turno_no_disponible", "Ese horario no está disponible. Elegí otro.");
     recursoId = h.recurso_id;
   }
   await soltarVencidos(c, recursoId, nuevo, new Date(nuevo.getTime() + t.fin.getTime() - t.inicio.getTime()));

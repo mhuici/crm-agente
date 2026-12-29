@@ -1,7 +1,7 @@
 "use server";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
-import { hacer, type Resultado } from "@/lib/acceso";
+import { hacer, seVuelveAMostrar, type Resultado } from "@/lib/acceso";
 import type { Ctx } from "@/lib/base";
 import { cambiarEstadoTurno, crearTarea, huecos, marcarTarea, reprogramar, reservar, type Turno, type Visto } from "@/lib/dominio/agenda";
 import { cobrarAMano, reservarConSena } from "@/lib/dominio/cobros";
@@ -82,7 +82,7 @@ export async function moverTurno(id: string, turnoId: string, d: FormData): Prom
 /** `visto`: el turno como estaba en la pantalla, que puede haber quedado vieja. */
 export async function marcarTurno(id: string, turnoId: string, estado: Turno["estado"], visto: Visto): Promise<Resultado<void>> {
   const r = await cambiar(id, async (c) => { await cambiarEstadoTurno(c, turnoId, estado, visto); });
-  if (!r.ok) { revalidatePath(`/n/${id}/agenda`); return r; }
+  if (!r.ok) { if (seVuelveAMostrar(r)) revalidatePath(`/n/${id}/agenda`); return r; }
   if (visto.estado === "retenido") after(() => cerrarEnlace(id, turnoId));
   return { ok: true, valor: undefined };
 }

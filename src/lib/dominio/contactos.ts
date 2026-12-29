@@ -261,7 +261,8 @@ export async function cambiarEtapa(c: Ctx, id: string, d: { nombre?: string; tip
 }
 /** La sube (-1) o la baja (1) un lugar. En la punta no hace nada. */
 export async function correrEtapa(c: Ctx, id: string, hacia: -1 | 1): Promise<void> {
-  const ids = (await c.q<{ id: string }>("select id from etapa order by orden, id for update")).map((e) => e.id);
+  // Se toman siempre en el mismo orden, el del id: si no, dos personas moviendo etapas a la vez se traban entre ellas.
+  const ids = (await c.q<{ id: string; orden: number }>("select id, orden from etapa order by id for update")).sort((a, b) => a.orden - b.orden || (a.id < b.id ? -1 : 1)).map((e) => e.id);
   const i = ids.indexOf(id), j = i + (hacia < 0 ? -1 : 1);
   if (i < 0) throw noEsta("La etapa");
   if (j < 0 || j >= ids.length) return;

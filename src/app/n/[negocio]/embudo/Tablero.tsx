@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
-import { unstable_rethrow } from "next/navigation";
 import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { plata } from "@/lib/fechas";
 import { Dialogo } from "@/ui/Dialogo";
+import { intentar } from "@/ui/intentar";
 import { Buscar } from "../contactos/Buscar";
 import { NuevoContacto } from "../contactos/NuevoContacto";
 import { numero, personas } from "../contactos/textos";
@@ -26,13 +26,8 @@ export function Tablero({ negocio, columnas, campos, busqueda, children }: { neg
     setAviso(null);
     empezar(async () => {
       aplicar({ id: t.id, a });
-      let error = "No se pudo guardar. Revisá la conexión y probá de nuevo.";
-      try {
-        const r = await moverA(negocio, t.id, a);
-        if (r.ok) return setAviso({ texto: `${t.nombre} pasó a ${hacia.nombre}.` });
-        error = r.error;
-      } catch (e) { unstable_rethrow(e); }
-      setAviso({ texto: `${t.nombre} sigue en ${de.nombre}. ${error}`, mal: true });
+      const r = await intentar(() => moverA(negocio, t.id, a));
+      setAviso(r.ok ? { texto: `${t.nombre} pasó a ${hacia.nombre}.` } : { texto: `${t.nombre} sigue en ${de.nombre}. ${r.error}`, mal: true });
     });
   };
   // La tarjeta cambia de columna y se vuelve a crear: sin esto, quien usa el teclado pierde el lugar.

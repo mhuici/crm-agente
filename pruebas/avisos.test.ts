@@ -223,7 +223,8 @@ describe("permisos", () => {
 
   it("sin sesión no se puede nada, y no acepta direcciones ni claves raras", async () => {
     const a = push.aparato(), x = await conectado();
-    for (const f of [() => acciones.verAvisos(a.direccion), () => acciones.guardarAvisos(a, [x.id]), () => acciones.probar(a.direccion)]) await expect(f()).rejects.toThrow("va a /entrar");
+    await expect(acciones.verAvisos(a.direccion)).rejects.toThrow("va a /entrar");
+    for (const f of [() => acciones.guardarAvisos(a, [x.id]), () => acciones.probar(a.direccion)]) expect(await f()).toMatchObject({ ok: false, error: expect.stringContaining("Se cerró tu sesión") });
     await como(x.usuario, async () => {
       for (const malo of [{ ...a, direccion: "http://127.0.0.1:5432/" }, { ...a, direccion: "https://malo.test/x" }, { ...a, clave: "x" }, null, "x", {}]) expect(await acciones.guardarAvisos(malo as never, [x.id]), JSON.stringify(malo)).toMatchObject({ ok: false });
       expect(await acciones.guardarAvisos(a, ["x", null, "' or 1=1", x.id] as never)).toMatchObject({ ok: true });

@@ -22,6 +22,7 @@ textarea{min-height:92px;resize:vertical}
 .solapas .ancho{position:relative;display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
 .solapas a{flex:none;padding:12px 10px;min-height:44px;color:var(--mut);text-decoration:none;font-weight:500;border-bottom:3px solid transparent}
 .solapas a[aria-current]{color:var(--ink);border-color:var(--cob)}
+.solapas a:has([data-yendo]){color:var(--ink);border-color:var(--mut)}
 main{padding-block:20px 48px}
 .angosto{max-width:440px;margin:0 auto;padding:clamp(24px,8vh,80px) 16px;display:grid;gap:20px}
 .pila{display:grid;gap:12px;align-content:start}.pila.amplia{gap:28px}
@@ -32,7 +33,8 @@ main{padding-block:20px 48px}
 .chico{color:var(--mut);font-size:14px}.error{color:var(--bad);font-weight:500}.bien{color:var(--ok);font-weight:500}
 label{display:grid;gap:4px;font-weight:500;font-size:15px}label :is(input,select,textarea){font-weight:400;font-size:16px}
 label.linea{display:flex;align-items:center;gap:10px;min-height:44px}
-.lista{list-style:none}.lista>li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line)}
+.lista{list-style:none}.lista>li{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+section[tabindex="-1"]:focus,article[tabindex="-1"]:focus{outline:0}
 .vacio{color:var(--mut);padding:24px 0}
 dialog{width:min(640px,calc(100vw - 24px));max-height:calc(100dvh - 24px);border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);padding:18px;overflow:auto}
 dialog::backdrop{background:#0a0d18aa}

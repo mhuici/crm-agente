@@ -76,7 +76,7 @@ const CUADRO: Record<string, Fila> = {
   "agenda horariosLibres": f("todos", (m) => [{ servicioId: m.servicio, dia: aca(), recursoId: m.recurso }], { mira: true }),
   "agenda sacarTurno": f("todos", (m) => [form({ servicio: m.servicio, contacto: m.contacto, dia: aca(), hora: "10:00", igual: "si" })]),
   "agenda moverTurno": f("todos", (m) => [m.turno, form({ dia: aca(), hora: "12:00", igual: "si" })]),
-  "agenda marcarTurno": f("todos", (m) => [m.turno, "cancelado"]),
+  "agenda marcarTurno": f("todos", (m) => [m.turno, "cancelado", { estado: "reservado" }]),
   "agenda cobradaAMano": f("todos", (m) => [m.turno]),
   "agenda agregarTarea": f("todos", (m) => [form({ texto: "Algo", vence: `${aca()}T10:00`, contacto: m.contacto })]),
   "agenda marcarHecha": f("todos", (m) => [m.tarea, true]),
@@ -124,7 +124,8 @@ describe("las acciones", () => {
   it("sin sesión, desde otro negocio o con menos permiso del que piden, no hacen nada", async () => {
     const a = await mundo(), b = await mundo(), antes = await foto(a.id);
     for (const [cual, { quien }] of casos) {
-      expect((await llamar(cual, "", a.id, a)).error, cual).toBe("va a /entrar");
+      // "leida" no contesta nada: que no hizo nada lo dice la foto de abajo.
+      expect((await llamar(cual, "", a.id, a)).valor, cual).toEqual(cual === "chats leida" ? undefined : { ok: false, error: expect.stringContaining("Se cerró tu sesión") });
       const roles = { ajeno: b.implementador, ...(quien !== "todos" && { equipo: a.equipo }), ...(quien === "implementa" && { duenio: a.duenio }) };
       for (const [rol, id] of Object.entries(roles)) expect(negada(await llamar(cual, id, a.id, a)), `${cual}, ${rol}`).toBe(true);
     }

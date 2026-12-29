@@ -47,7 +47,7 @@ export default async function WhatsApp({ params }: PageProps<"/n/[negocio]/ajust
       <section className="pila"><h2>Pasos en Meta</h2>
         <ol className={s.pasos}>
           <li>Entrá a <strong>developers.facebook.com</strong> y creá una app con WhatsApp. Una sola app sirve para todos los números que tengas en tu cuenta de Meta.</li>
-          <li>En WhatsApp, Configuración, pegá esta dirección como <strong>Callback URL</strong> y, como <strong>Verify token</strong>, el valor de WHATSAPP_VERIFY_TOKEN del servidor.<Copiar texto={direccion} etiqueta="Dirección para los avisos" /></li>
+          <li>En WhatsApp, Configuración, pegá esta dirección como <strong>Callback URL</strong> y, como <strong>Verify token</strong>, la palabra de verificación que eligió quien instaló el CRM (la guardó como WHATSAPP_VERIFY_TOKEN).<Copiar texto={direccion} etiqueta="Dirección para los avisos" /></li>
           <li>Ahí mismo, suscribite al campo <strong>messages</strong>. Sin esto no entra ningún mensaje.</li>
           <li>Agregá el número. No puede estar en uso en otro WhatsApp. Copiá de ahí el id del número y el de la cuenta.</li>
           <li>Creá un <strong>usuario del sistema</strong>, dale acceso a la app y a la cuenta de WhatsApp, y generá su clave con los permisos <strong>whatsapp_business_messaging</strong> y <strong>whatsapp_business_management</strong>. La clave de prueba que muestra Meta vence en unas horas.</li>

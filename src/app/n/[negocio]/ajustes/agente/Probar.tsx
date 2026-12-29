@@ -22,7 +22,7 @@ export function Probar({ negocio }: { negocio: string }) {
     const nueva: Globo[] = [...charla, { de: "cliente", texto: t }];
     setCharla(nueva); setTexto(""); setError("");
     empezar(async () => {
-      const r = await probarAgente(negocio, { mensajes: nueva.filter((m) => m.texto).slice(-30).map(({ de, texto }) => ({ de, texto })), turnos }).catch(() => ({ ok: false as const, error: "Se cortó la conexión. Probá de nuevo." }));
+      const r = await probarAgente(negocio, { mensajes: nueva.filter((m) => m.texto).slice(-30).map(({ de, texto }) => ({ de, texto })), turnos }).catch(() => ({ ok: false as const, error: "No llegó la respuesta. Fijate si tenés internet y probá de nuevo." }));
       // Si falla, lo escrito vuelve al campo para reintentar.
       if (!r.ok) { setCharla(charla); setTexto(t); setError(r.error); }
       else { setCharla([...nueva, { de: "negocio", ...r.valor }]); setTurnos(r.valor.turnos); }

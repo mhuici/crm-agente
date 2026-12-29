@@ -1,9 +1,10 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { exigirAdmin, hacer, type Resultado } from "@/lib/acceso";
+import { exigirAdmin, hacer, seVuelveAMostrar, type Resultado } from "@/lib/acceso";
 import type { Rol } from "@/lib/base";
 import { invitar, miembros } from "@/lib/dominio/negocios";
 import { ErrorNegocio } from "@/lib/errores";
+import { leerPrecio } from "./agenda/precio";
 
 export async function guardarNegocio(id: string, d: FormData): Promise<Resultado<void>> {
   const nombre = String(d.get("nombre") ?? "").trim(), rubro = String(d.get("rubro") ?? "").trim().slice(0, 80);
@@ -12,17 +13,16 @@ export async function guardarNegocio(id: string, d: FormData): Promise<Resultado
     if (!nombre) throw new ErrorNegocio("dato_invalido", "Falta el nombre.");
     await c.q("update negocio set nombre = $2, rubro = $3 where id = $1", [c.negocioId, nombre.slice(0, 80), rubro]);
   });
-  revalidatePath(`/n/${id}`, "layout");
+  if (seVuelveAMostrar(r)) revalidatePath(`/n/${id}`, "layout");
   return r;
 }
 
 export async function guardarAbono(id: string, d: FormData): Promise<Resultado<void>> {
-  const crudo = String(d.get("monto") ?? "").trim();
+  const monto = leerPrecio(String(d.get("monto") ?? ""));
   return hacer(id, async (c) => {
     if (c.rol !== "implementador") throw new ErrorNegocio("sin_permiso", "El abono lo ve solo quien implementa.");
-    const monto = Number(crudo);
-    if (!Number.isFinite(monto) || monto < 0) throw new ErrorNegocio("dato_invalido", "Poné un monto en pesos, solo números.");
-    if (!crudo) await c.q("delete from abono where negocio_id = $1", [c.negocioId]);
+    if (Number.isNaN(monto)) throw new ErrorNegocio("dato_invalido", "No se entiende el monto. Escribilo así: 90.000.");
+    if (monto === null) await c.q("delete from abono where negocio_id = $1", [c.negocioId]);
     else await c.q("insert into abono (negocio_id, monto) values ($1, $2) on conflict (negocio_id) do update set monto = excluded.monto", [c.negocioId, monto]);
   });
 }
@@ -42,6 +42,6 @@ export async function sacarMiembro(id: string, usuarioId: string): Promise<Resul
     if (quien.rol === "implementador" && c.rol !== "implementador") throw new ErrorNegocio("sin_permiso", "Para sacar a quien implementa, pedíselo directamente.");
     await c.q("delete from miembro where usuario_id = $1", [usuarioId]);
   });
-  revalidatePath(`/n/${id}/ajustes`);
+  if (seVuelveAMostrar(r)) revalidatePath(`/n/${id}/ajustes`);
   return r;
 }

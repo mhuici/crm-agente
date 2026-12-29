@@ -1,6 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
-import { hacer, type Resultado } from "@/lib/acceso";
+import { hacer, seVuelveAMostrar, type Resultado } from "@/lib/acceso";
 import { esUuid } from "@/lib/base";
 import { deshacerOExplicar } from "@/lib/dominio/acciones";
 import { noEsta } from "@/lib/errores";
@@ -11,6 +11,6 @@ export async function deshacerPedido(negocio: string, pedidoId: string): Promise
     await deshacerOExplicar(c, pedidoId);
   });
   // También si falló: lo que se ve puede estar viejo, por ejemplo si otra persona lo deshizo recién.
-  revalidatePath(`/n/${negocio}`, "layout");
+  if (seVuelveAMostrar(r)) revalidatePath(`/n/${negocio}`, "layout");
   return r;
 }
