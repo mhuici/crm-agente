@@ -10,12 +10,20 @@ await p.selectOption("[name=rol]", "equipo"); await p.getByRole("button", { name
 const enlace = await p.getByLabel("Enlace de invitación").inputValue();
 await sinDesborde(p, "ajustes"); await p.setViewportSize({ width: 360, height: 780 }); await sinDesborde(p, "ajustes");
 
+// Quien la hizo la abre para ver cómo quedó: no la gasta
+await p.goto(new URL(enlace).pathname); await p.getByRole("button", { name: "Aceptar invitación" }).click(); await p.waitForURL(new RegExp(`/n/${id}`));
+
 // Otra persona acepta la invitación y no ve ni ajustes ni abono
 const { p: q } = await persona(b, { nombre: "Equipo", siguiente: new URL(enlace).pathname, ancho: 390 });
 ver(q.url() === enlace, "después de registrarse vuelve a la invitación");
 await q.waitForLoadState("networkidle"); await q.getByRole("button", { name: "Aceptar invitación" }).click(); await q.waitForURL(new RegExp(`/n/${id}`));
 ver((await q.getByRole("link", { name: "Ajustes" }).count()) === 0, "el equipo no ve Ajustes");
 ver((await q.goto(`/n/${id}/ajustes`)).status() === 404 || await q.getByText("No encontramos esa página").isVisible(), "el equipo no entra a Ajustes");
+// "No encontramos esa página" no alcanza: lo que la página llegó a armar puede viajar igual, escondido en la respuesta.
+for (const [r, dice] of [["", correo], ["/embudo", "Etapas del embudo"], ["/agenda", "Quién atiende"], ["/agente", "Probar"], ["/whatsapp", "Phone number ID"], ["/cobros", "Cobrar la seña con Mercado Pago"]]) {
+  const trae = async (x) => (await (await x.request.get(`/n/${id}/ajustes${r}`)).text()).includes(dice);
+  ver((await trae(p)) && !(await trae(q)), `al equipo no le llega nada de Ajustes${r}`);
+}
 await q.goto("/"); ver(!(await q.textContent("body")).includes("90.000"), "el equipo no ve el abono"); await sinDesborde(q, "inicio");
 await p.goto("/"); ver((await p.textContent("body")).includes("90.000"), "quien implementa ve el abono");
 

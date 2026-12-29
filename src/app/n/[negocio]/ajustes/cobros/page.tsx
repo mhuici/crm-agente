@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { abrir } from "@/lib/acceso";
+import { abrirAdmin } from "@/lib/acceso";
 import { servicios } from "@/lib/dominio/agenda";
 import { verCuenta } from "@/lib/dominio/cobros";
 import { plata } from "@/lib/fechas";
@@ -18,7 +18,7 @@ const ESPERAS: [number, string][] = [[15, "15 minutos"], [30, "30 minutos"], [60
 export default async function Cobros({ params }: PageProps<"/n/[negocio]/ajustes/cobros">) {
   const { negocio } = await params;
   // A la pantalla va solo lo que se muestra: las claves no salen de la base.
-  const d = await abrir(negocio, async (c) => ({ cuenta: await verCuenta(c), esperan: await enEspera(c), conSena: (await servicios(c)).filter((x) => x.sena) }));
+  const d = await abrirAdmin(negocio, async (c) => ({ cuenta: await verCuenta(c), esperan: await enEspera(c), conSena: (await servicios(c)).filter((x) => x.sena) }));
   const direccion = `${process.env.BETTER_AUTH_URL?.replace(/\/+$/, "") ?? ""}/api/mercadopago/${negocio}`;
   const espera = d.cuenta?.minutos_espera ?? 60;
   const esperas = ESPERAS.some(([m]) => m === espera) ? ESPERAS : [...ESPERAS, [espera, `${espera} minutos`] as [number, string]].sort((a, b) => a[0] - b[0]);

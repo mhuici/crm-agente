@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { abrir } from "@/lib/acceso";
+import { abrirAdmin } from "@/lib/acceso";
 import { bloqueos, horarios, recursos, servicios } from "@/lib/dominio/agenda";
 import { verCuenta } from "@/lib/dominio/cobros";
 import { verNegocio } from "@/lib/dominio/negocios";
@@ -20,7 +20,7 @@ const ANTICIPACION: [number, string][] = [[0, "Hasta último momento"], [30, "30
 
 export default async function PaginaAjustesAgenda({ params }: PageProps<"/n/[negocio]/ajustes/agenda">) {
   const { negocio } = await params;
-  const { n, cobra, ss, rs, hs, bs } = await abrir(negocio, async (c) => ({ n: await verNegocio(c), cobra: !!(await verCuenta(c)), ss: await servicios(c, false), rs: await recursos(c, false), hs: await horarios(c), bs: await bloqueos(c, { desde: new Date() }) }));
+  const { n, cobra, ss, rs, hs, bs } = await abrirAdmin(negocio, async (c) => ({ n: await verNegocio(c), cobra: !!(await verCuenta(c)), ss: await servicios(c, false), rs: await recursos(c, false), hs: await horarios(c), bs: await bloqueos(c, { desde: new Date() }) }));
   const bloqueados: BloqueoV[] = bs.map((b) => ({ id: b.id, motivo: b.motivo || "Bloqueado", quien: b.recurso ?? "Todo el negocio", cuando: cuando(b.inicio, b.fin, n.zona) }));
   const pasos = PASOS.includes(n.paso_turnos_min) ? PASOS : [...PASOS, n.paso_turnos_min].sort((a, b) => a - b);
   const antes = ANTICIPACION.some(([m]) => m === n.anticipacion_min) ? ANTICIPACION : [...ANTICIPACION, [n.anticipacion_min, `${n.anticipacion_min} minutos antes`] as [number, string]].sort((a, b) => a[0] - b[0]);

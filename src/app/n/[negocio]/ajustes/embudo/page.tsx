@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { abrir } from "@/lib/acceso";
+import { abrirAdmin } from "@/lib/acceso";
 import { campos, etapas } from "@/lib/dominio/contactos";
 import { seguimientos } from "@/lib/dominio/seguimientos";
 import { Campos } from "./Campos";
@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Etapas y seguimientos" };
 
 export default async function AjustesEmbudo({ params }: PageProps<"/n/[negocio]/ajustes/embudo">) {
   const { negocio } = await params;
-  const { es, cs, rs, enEtapa, conDato } = await abrir(negocio, async (c) => ({
+  const { es, cs, rs, enEtapa, conDato } = await abrirAdmin(negocio, async (c) => ({
     es: await etapas(c), cs: await campos(c), rs: await seguimientos(c),
     enEtapa: await c.q<{ id: string; n: number }>("select etapa_id as id, count(*) as n from contacto group by etapa_id"),
     conDato: await c.q<{ id: string; n: number }>("select f.id, count(k.id) as n from campo f left join contacto k on k.datos ? f.id::text group by f.id"),
