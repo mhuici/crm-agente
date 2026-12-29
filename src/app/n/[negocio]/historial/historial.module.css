@@ -1,0 +1,5 @@
+.lista{list-style:none;display:grid;gap:12px;max-width:820px}
+.lista h3{font-weight:500;overflow-wrap:anywhere}
+.cambios,.deshecho{padding-left:20px;display:grid;gap:2px;overflow-wrap:anywhere}
+.deshecho{color:var(--mut);text-decoration:line-through}
+.accion button{background:var(--card);border-color:var(--line);color:var(--ink);font-weight:500}
