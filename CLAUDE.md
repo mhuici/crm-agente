@@ -28,16 +28,25 @@ Hay dos agentes:
 - Todo texto que venga de una persona o de la IA pasa por `E()` antes de entrar al HTML.
 - El agente usa `claude.use("sample")`, que existe solo dentro de un artifact.
 
-Después de cada cambio corré `npm test`. Las pruebas usan un agente simulado: que pasen no dice nada sobre la calidad de las respuestas reales.
+Después de cada cambio corré `npm run test:demo`. Las pruebas usan un agente simulado: que pasen no dice nada sobre la calidad de las respuestas reales.
 
 ## La versión real
 
-Todavía no empezó. Lo propuesto, sin confirmar:
+Next.js 16 (App Router) y Postgres. Los nombres del código van en español.
 
-- Next.js en Vercel y Postgres en Neon, con usuarios y permisos por negocio. La separación entre negocios se controla en la base de datos, no solo en la pantalla.
-- API oficial de WhatsApp, con un número nuevo por cliente al principio. La conexión por QR no es oficial y arriesga el número.
+Para correrla: Postgres 16 en la máquina, `npm install`, `npm run base:local` (crea la base y `.env.local`) y `npm run dev`. Para poder crear negocios, registrarse y correr `node --env-file=.env.local base/implementador.mjs correo`.
 
-Orden sugerido: cuentas y negocios, embudo y agenda, agente interno, y WhatsApp al final.
+- `base/migraciones/`: el modelo de datos. Se agregan archivos nuevos; los ya aplicados no se tocan.
+- `src/lib/base.ts`: única puerta a los datos. `conNegocio` abre un negocio en nombre de una persona, `conSistema` sin persona. La base aplica los permisos por fila: con un negocio abierto no se alcanza otro. Toda tabla nueva de un negocio lleva `negocio_id`, permisos por fila y claves foráneas compuestas `(negocio_id, x_id)`.
+- `src/lib/acceso.ts`: `abrir` en páginas y `hacer` en acciones del servidor. No confiar en nada que llegue del navegador.
+- `src/lib/dominio/`: las operaciones. Las pantallas y los agentes usan las mismas. Lo que se puede mostrar es un `ErrorNegocio`; dentro de una transacción, lo que la base puede rechazar va con `c.intentar`.
+- `src/lib/ia/nucleo.ts`: la vuelta de un agente. No se llama a la IA con una transacción abierta. Lo que un agente cambia va con `registrar` (`dominio/acciones.ts`), que guarda cómo deshacerlo.
+- Fechas: se guardan como instante y se muestran en la zona del negocio con `src/lib/fechas.ts`. Nunca `toLocaleString` sin zona.
+- `src/ui/` y `src/app/globals.css`: piezas y estilos comunes. Tiene que andar en 360 px, con teclado, en claro y en oscuro.
+
+Next.js 16 cambió cosas: ante la duda, la guía está en `node_modules/next/dist/docs/`.
+
+Antes de dar algo por terminado: `npm test`, `npm run tipos`, `npm run lint` y `npm run build`. Las pruebas usan Postgres de verdad y una IA simulada (`pruebas/ia.ts`): que pasen no dice nada sobre la calidad de las respuestas reales. Las de `pruebas/pantalla/` van con un navegador contra `npm run dev`.
 
 Costos vistos el 28/12/2026; verificarlos antes de pasar un presupuesto:
 

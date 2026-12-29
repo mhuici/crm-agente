@@ -1,0 +1,55 @@
+import "server-only";
+import { betterAuth } from "better-auth";
+import { nextCookies } from "better-auth/next-js";
+import { headers } from "next/headers";
+import { notFound, redirect } from "next/navigation";
+import { cache } from "react";
+import { conNegocio, pool, type Ctx } from "./base";
+import { ErrorNegocio } from "./errores";
+
+function crear() {
+  return betterAuth({
+    database: pool("DATABASE_URL_AUTH"),
+    secret: process.env.BETTER_AUTH_SECRET,
+    baseURL: process.env.BETTER_AUTH_URL,
+    basePath: "/api/acceso",
+    emailAndPassword: { enabled: true, minPasswordLength: 10, maxPasswordLength: 128 },
+    session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
+    rateLimit: { enabled: true, storage: "database" },
+    plugins: [nextCookies()],
+  });
+}
+let instancia: ReturnType<typeof crear> | undefined;
+/** Se crea en el primer uso: así `next build` no necesita la base. */
+export const acceso = () => (instancia ??= crear());
+
+export interface Persona { id: string; nombre: string; correo: string }
+
+export const personaActual = cache(async (): Promise<Persona | null> => {
+  const s = await acceso().api.getSession({ headers: await headers() });
+  return s ? { id: s.user.id, nombre: s.user.name, correo: s.user.email } : null;
+});
+
+export async function exigirPersona(): Promise<Persona> {
+  return (await personaActual()) ?? redirect("/entrar");
+}
+
+/** Para páginas: abre el negocio con la persona de la sesión, o muestra "no encontrado" si no es miembro. */
+export async function abrir<T>(negocioId: string, fn: (c: Ctx) => Promise<T>): Promise<T> {
+  const p = await exigirPersona();
+  try { return await conNegocio(p.id, negocioId, fn); }
+  catch (e) { if (e instanceof ErrorNegocio && e.codigo === "sin_acceso") notFound(); throw e; }
+}
+
+export type Resultado<T = undefined> = { ok: true; valor: T } | { ok: false; error: string };
+
+/** Para acciones del servidor: igual que abrir, pero los errores entendibles vuelven como texto para mostrar. */
+export async function hacer<T>(negocioId: string, fn: (c: Ctx) => Promise<T>): Promise<Resultado<T>> {
+  const p = await exigirPersona();
+  try { return { ok: true, valor: await conNegocio(p.id, negocioId, fn) }; }
+  catch (e) { if (e instanceof ErrorNegocio) return { ok: false, error: e.message }; throw e; }
+}
+
+export function exigirAdmin(c: Ctx) {
+  if (c.rol !== "implementador" && c.rol !== "duenio") throw new ErrorNegocio("sin_permiso", "Eso lo cambia quien administra el negocio.");
+}

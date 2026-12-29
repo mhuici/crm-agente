@@ -1,0 +1,31 @@
+/** Error que se le puede mostrar tal cual a quien usa el CRM (y al agente, que lo lee como resultado). */
+export class ErrorNegocio extends Error {
+  constructor(public codigo: string, mensaje: string) {
+    super(mensaje);
+    this.name = "ErrorNegocio";
+  }
+}
+
+export const sinAcceso = () => new ErrorNegocio("sin_acceso", "No tenés acceso a este negocio.");
+export const noEsta = (que: string) => new ErrorNegocio("no_esta", `${que} no existe o ya no está.`);
+
+const DE_LA_BASE: Record<string, [string, string]> = {
+  turno_sin_encimar: ["turno_ocupado", "Ese horario ya está ocupado."],
+  contacto_negocio_id_telefono_key: ["telefono_repetido", "Ya hay un contacto con ese teléfono."],
+  etapa_nombre: ["nombre_repetido", "Ya hay una etapa con ese nombre."],
+  campo_nombre: ["nombre_repetido", "Ya hay un dato con ese nombre."],
+  canal_numero_id_key: ["numero_en_uso", "Ese número ya está conectado."],
+};
+
+/** Traduce los rechazos de la base a algo entendible. Lo que no conoce lo devuelve igual. */
+export function traducir(e: unknown): unknown {
+  if (!(e instanceof Error) || e instanceof ErrorNegocio) return e;
+  const { code, constraint } = e as Error & { code?: string; constraint?: string };
+  if (constraint && DE_LA_BASE[constraint]) return new ErrorNegocio(...DE_LA_BASE[constraint]);
+  if (code === "42501") return e.message === "sin_acceso" ? sinAcceso() : new ErrorNegocio("sin_permiso", "Tu usuario no puede hacer eso.");
+  if (e.message === "cambio_posterior") return new ErrorNegocio("cambio_posterior", "No se puede deshacer: alguien cambió algo después.");
+  if (e.message === "invitacion_vencida") return new ErrorNegocio("invitacion_vencida", "La invitación venció o ya se usó. Pedí una nueva.");
+  if (code === "23503") return new ErrorNegocio("en_uso", "No se puede: hay otros datos que dependen de esto.");
+  if (code === "23514" || code === "22P02" || code === "22003" || code === "22001") return new ErrorNegocio("dato_invalido", "Hay un dato con un formato que no sirve.");
+  return e;
+}
