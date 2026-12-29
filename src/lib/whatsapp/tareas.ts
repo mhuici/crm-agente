@@ -33,5 +33,7 @@ export async function ponerseAlDia(o: Opciones = {}, limite = 240_000) {
   await cuidar(async () => { await suelta("select limpiar_registros()"); });
   await avisarPendientes();
   await recordar();
+  // Lo último: si no se anota, la portada avisa que la tarea dejó de correr.
+  await cuidar(async () => { await suelta("select anotar_corrida('pendientes', $1)", [r.fallas]); });
   return r;
 }
