@@ -60,17 +60,22 @@ async function buscarHuecos(c: Ctx, f: { servicioId: string; desde: string; hast
             from n cross join generate_series($2::date::timestamp, (least($3::date, $2::date + 62) + 1)::timestamp, interval '1 day') d
             join horario h on h.dia = extract(dow from d)
             where $4::uuid[] is null or h.recurso_id = any($4)),
-          abierto as (select recurso_id, range_agg(tstzrange(abre, cierra)) as cuando from tramo where cierra > abre group by recurso_id)
+          abierto as (select recurso_id, range_agg(tstzrange(abre, cierra)) as cuando from tramo where cierra > abre group by recurso_id),
+          -- Juntos y de una vez: mirarlos por cada horario repasa toda la historia, y tarda más cuanto más vieja es la agenda. Un turno dura hasta un día.
+          ocupado as materialized (
+            select t.recurso_id, range_agg(tstzrange(t.inicio, t.fin)) as cuando from turno t
+            where ${OCUPA} and t.id is distinct from $6::uuid and t.inicio > ($2::date - 3)::timestamptz and t.inicio < (least($3::date, $2::date + 62) + 4)::timestamptz group by t.recurso_id)
      select i.inicio, i.inicio + s.dura as fin, r.id as recurso_id, r.nombre as recurso
      from n cross join s cross join tramo t
      join abierto a on a.recurso_id = t.recurso_id
      join recurso r on r.id = t.recurso_id and r.activo
+     left join ocupado o on o.recurso_id = r.id
      cross join lateral generate_series(t.abre, t.cierra, make_interval(mins => n.paso)) as i(inicio)
      where t.d <= $3::date and t.d <= $2::date + 62 and i.inicio < t.cierra and a.cuando @> tstzrange(i.inicio, i.inicio + s.dura)
        and ($7::timestamptz is null or i.inicio = $7)
        and (not exists (select 1 from servicio_recurso x where x.servicio_id = s.id) or exists (select 1 from servicio_recurso x where x.servicio_id = s.id and x.recurso_id = r.id))
        and i.inicio >= now() + make_interval(mins => n.antes)
-       and not exists (select 1 from turno t where t.recurso_id = r.id and ${OCUPA} and t.id is distinct from $6::uuid and tstzrange(t.inicio, t.fin) && tstzrange(i.inicio, i.inicio + s.dura))
+       and (o.cuando is null or not o.cuando && tstzrange(i.inicio, i.inicio + s.dura))
        and not exists (select 1 from bloqueo b where (b.recurso_id is null or b.recurso_id = r.id) and tstzrange(b.inicio, b.fin) && tstzrange(i.inicio, i.inicio + s.dura))
      group by i.inicio, s.dura, r.id, r.nombre
      order by i.inicio, lower(r.nombre), r.id limit $5`,
@@ -184,11 +189,18 @@ export async function reprogramar(c: Ctx, id: string, inicio: Date, o: { recurso
   await c.intentar(() => c.q("update turno set fin = $2::timestamptz + (fin - inicio), inicio = $2, recurso_id = $3, vence_en = case when estado = 'retenido' then least(vence_en, $2) end where id = $1", [id, nuevo, recursoId]));
   return verTurno(c, id);
 }
-/** Si había una seña sin pagar, queda anulada: el que pasa un retenido a otro estado decide no esperarla. La que ya se pagó no se toca. */
-export async function cambiarEstadoTurno(c: Ctx, id: string, estado: Turno["estado"]): Promise<Turno> {
+/** Cómo estaba el turno para quien decidió cambiarlo. */
+export interface Visto { estado: Turno["estado"]; sena?: { estado: string } | null }
+/**
+ * Si había una seña sin pagar, queda anulada: el que pasa un retenido a otro estado decide no esperarla. La que ya se pagó no se toca.
+ * Con `visto`, si cambió desde que lo miró no se toca: soltar un lugar que justo se pagó deja sin turno a alguien al que se le dijo que lo tenía.
+ */
+export async function cambiarEstadoTurno(c: Ctx, id: string, estado: Turno["estado"], visto?: Visto): Promise<Turno> {
   if (!["reservado", "cumplido", "ausente", "cancelado"].includes(estado)) throw invalido("Ese estado no se pone a mano.");
   const t = await tomarTurno(c, id);
   if (t.estado === estado) return t;
+  if (visto && (visto.estado !== t.estado || visto.sena?.estado !== t.sena?.estado))
+    throw new ErrorNegocio("cambio_recien", t.sena?.estado === "pagado" && visto.sena?.estado !== "pagado" ? "No se cambió: recién entró la seña de ese turno. Miralo de nuevo." : "No se cambió: ese turno cambió hace un momento. Miralo de nuevo.");
   // Un cancelado que vuelve a ocupar su lugar compite con las reservas de esa agenda.
   if (t.estado === "cancelado") {
     await c.q("select 1 from recurso where id = $1 for no key update", [t.recurso_id]);

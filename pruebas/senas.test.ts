@@ -99,7 +99,8 @@ describe("conectar la cuenta", () => {
     await admin.query("update turno set vence_en = now() - interval '1 minute' where inicio = $1 and negocio_id = $2", [alas("11:00"), x.id]);
     expect(await desconectar(x.abrir)).toBe(1);
     expect((await admin.query("select t.estado, b.estado as cobro from turno t join cobro b on b.turno_id = t.id where t.negocio_id = $1 order by t.inicio", [x.id])).rows).toEqual([{ estado: "reservado", cobro: "anulado" }, { estado: "cancelado", cobro: "vencido" }]);
-    expect(await x.tareas()).toEqual([expect.stringMatching(/Mirar en Mercado Pago si Ana Prueba pagó la seña de \$\s10\.000/)]);
+    // El que ya había vencido también: nadie le llegó a preguntar a Mercado Pago si había pagado.
+    expect((await x.tareas()).sort()).toEqual([expect.stringMatching(/pagó la seña de \$\s10\.000 .*10:00\).*El turno quedó reservado/), expect.stringMatching(/pagó la seña de \$\s10\.000 .*11:00\).*El lugar ya se soltó/)]);
     expect(new Date(mp.preferencias[0].expiration_date_to).getTime()).toBeLessThanOrEqual(Date.now());
     expect(await x.abrir(verCuenta)).toBeNull();
     expect(await x.aviso(mp.paga((await x.cobro()).id, 10000).id)).toBe(401);

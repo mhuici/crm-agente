@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import type { Recurso, Turno } from "@/lib/dominio/agenda";
+import type { Recurso, Turno, Visto } from "@/lib/dominio/agenda";
 import { Dialogo } from "@/ui/Dialogo";
 import { cobradaAMano, marcarTurno, type Guardado } from "./acciones";
 import { CopiarEnlace } from "./CopiarEnlace";
@@ -16,7 +16,7 @@ import css from "./agenda.module.css";
 
 export interface ServicioV { id: string; nombre: string; duracion: number; recursos: string[]; /** Lo que se puede pedir de seña, si el negocio cobra. */ sena?: string | null }
 interface Destino { dia: string; semana: boolean; quien: string }
-interface Aviso { texto: string; error?: boolean; verDia?: string; enlace?: string; volver?: { id: string; estado: Turno["estado"] } }
+interface Aviso { texto: string; error?: boolean; verDia?: string; enlace?: string; volver?: { id: string; estado: Turno["estado"]; visto: Visto } }
 const DICHO: Record<Turno["estado"], string> = { retenido: "quedó esperando la seña", reservado: "volvió a estar reservado", cumplido: "vino", ausente: "no vino", cancelado: "quedó cancelado" };
 
 export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recursos, servicios, vista, pendientes, vencidas }: {
@@ -72,10 +72,11 @@ export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recurs
   }, [router]);
 
   const guardado = (que: string) => (g: Guardado) => { setNuevo(null); setAbierto(null); setAviso({ texto: `${g.enlace ? "Lugar guardado, falta la seña" : que}: ${g.texto}.`, enlace: g.enlace, verDia: vista.dias.some((d) => d.dia === g.dia) ? undefined : g.dia }); };
-  const marcar = (t: { id: string; contacto: string; estado: Turno["estado"] }, estado: Turno["estado"]) => cargar(async () => {
-    const r = await marcarTurno(negocio, t.id, estado);
+  const marcar = (t: TurnoV, estado: Turno["estado"]) => cargar(async () => {
+    const sena = t.sena && { estado: t.sena.estado };
+    const r = await marcarTurno(negocio, t.id, estado, { estado: t.estado, sena });
     setAbierto(null);
-    setAviso(r.ok ? { texto: `${t.contacto}: ${t.estado === "retenido" ? (estado === "cancelado" ? "se soltó el lugar" : "quedó reservado sin seña") : DICHO[estado]}.`, ...(t.estado !== "retenido" && { volver: { id: t.id, estado: t.estado } }) } : { texto: r.error, error: true });
+    setAviso(r.ok ? { texto: `${t.contacto}: ${t.estado === "retenido" ? (estado === "cancelado" ? "se soltó el lugar" : "quedó reservado sin seña") : DICHO[estado]}.`, ...(t.estado !== "retenido" && { volver: { id: t.id, estado: t.estado, visto: { estado, sena } } }) } : { texto: r.error, error: true });
   });
   const cobrada = (t: TurnoV) => cargar(async () => {
     const r = await cobradaAMano(negocio, t.id);
@@ -106,7 +107,7 @@ export function Agenda({ negocio, dia, hoy, ahora, semana, quien, titulo, recurs
         <span className={aviso.error ? "error" : "bien"}>{aviso.texto}</span>
         {aviso.enlace && <CopiarEnlace enlace={aviso.enlace} clase="texto" />}
         {aviso.verDia && <button type="button" className="texto" onClick={() => { irADia(aviso.verDia!); setAviso(null); }}>Ver ese día</button>}
-        {aviso.volver && <button type="button" className="texto" disabled={cargando} onClick={() => { const v = aviso.volver!; cargar(async () => { const r = await marcarTurno(negocio, v.id, v.estado); setAviso(r.ok ? { texto: "Volvió a como estaba." } : { texto: r.error, error: true }); }); }}>Volver atrás</button>}
+        {aviso.volver && <button type="button" className="texto" disabled={cargando} onClick={() => { const v = aviso.volver!; cargar(async () => { const r = await marcarTurno(negocio, v.id, v.estado, v.visto); setAviso(r.ok ? { texto: "Volvió a como estaba." } : { texto: r.error, error: true }); }); }}>Volver atrás</button>}
       </>}</p>
       <div className={css.contenido} aria-busy={cargando}>
         <Grilla vista={vista} ahora={ahora} semana={semana} enlaceDia={(d) => enlace({ dia: d, semana: false, quien })} alAbrir={setAbierto}
