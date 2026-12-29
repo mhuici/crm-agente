@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { abrirNavegador, cerrar, negocio, persona, sinDesborde, sql, ver, BASE } from "./ayuda.mjs";
 
 const b = await abrirNavegador();
@@ -38,5 +39,15 @@ await s.fill("[name=correo]", correo); await s.fill("[name=clave]", "otra-clave-
 await s.getByText("no coinciden").waitFor(); ver(true, "rechaza una clave equivocada");
 ver((await s.inputValue("[name=correo]")) === correo, "no pierde lo escrito");
 await s.fill("[name=clave]", "una-clave-larga"); await s.click("button.primario"); await s.waitForURL((u) => u.pathname === "/"); ver(new URL(s.url()).host === new URL(BASE).host, "no salta a otro sitio");
+// Se olvidó la contraseña: el enlace lo hace quien instaló el CRM
+const nueva = await b.newContext({ baseURL: BASE, viewport: { width: 360, height: 780 } }).then((c) => c.newPage());
+await nueva.goto("/entrar"); ver(await nueva.getByText("Si te olvidaste la contraseña").isVisible(), "Entrar dice qué hacer si se olvidó la contraseña");
+const poner = async (una, otra = una) => { await nueva.waitForLoadState("networkidle"); await nueva.getByLabel("Contraseña nueva").fill(una); await nueva.getByLabel("Repetila").fill(otra); await nueva.getByRole("button", { name: "Guardar" }).click(); };
+const hecho = execFileSync("node", ["base/nueva-clave.mjs", correo], { encoding: "utf8", env: { ...process.env, BETTER_AUTH_URL: BASE } }).trim().split("\n").at(-1);
+await nueva.goto("/clave"); await poner("clave-numero-dos"); await nueva.getByText("Este enlace venció").waitFor(); await sinDesborde(nueva, "clave");
+await nueva.goto("about:blank"); await nueva.goto(hecho); await poner("clave-numero-dos", "clave-numero-tres"); await nueva.getByText("no son iguales").waitFor();
+await poner("clave-numero-dos"); await nueva.waitForURL(/entrar/); await nueva.waitForLoadState("networkidle");
+await nueva.fill("[name=correo]", correo); await nueva.fill("[name=clave]", "clave-numero-dos"); await nueva.click("button.primario"); await nueva.waitForURL((u) => u.pathname === "/"); ver(true, "elige otra contraseña y entra con ella");
+await s.goto(`/n/${id}`); ver(s.url().includes("/entrar"), "y se cierra la sesión que había en otro aparato");
 await sql("delete from negocio where id = $1", [id]);
 await b.close(); cerrar();

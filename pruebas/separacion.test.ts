@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { conNegocio, conSistema, suelta } from "@/lib/base";
 import { anotar, buscarContactos, cambiarContacto, crearContacto, etapas, verContacto } from "@/lib/dominio/contactos";
 import { aceptarInvitacion, copiarNegocio, crearNegocio, invitar, miembros, misNegocios, verNegocio } from "@/lib/dominio/negocios";
+import { guardarSeguimiento, seguimientos } from "@/lib/dominio/seguimientos";
 import { admin, negocio, persona } from "./base";
 
 describe("un negocio no ve ni toca otro", () => {
@@ -85,6 +86,18 @@ describe("roles", () => {
     });
   });
 
+  it("al copiar, un seguimiento pausado sigue pausado, el que manda mensajes llega pausado y el que nombra plata no se copia", async () => {
+    const a = await negocio("estetica");
+    await a.abrir(async (c) => {
+      const [{ id }] = await etapas(c), de = (accion: "tarea" | "mensaje", texto: string, activo = true) => guardarSeguimiento(c, { etapaId: id, dias: 3, accion, texto, activo, plantilla: accion === "mensaje" ? "volve" : null });
+      await c.q("delete from seguimiento");
+      await de("tarea", "Llamar"); await de("tarea", "Pausada", false); await de("mensaje", "¡Hola! ¿Te esperamos en Estética Flor?");
+      for (const x of ["Ofrecer la limpieza a $ 38.000", "Avisar que sale 38 lucas", "Contar el 20% de descuento"]) await de("tarea", x);
+    });
+    await conNegocio(a.usuario, await copiarNegocio(a.usuario, a.id, "Copia"), async (c) => {
+      expect((await seguimientos(c)).map((s) => [s.texto, s.accion, s.activo, s.plantilla]).sort()).toEqual([["Llamar", "tarea", true, null], ["Pausada", "tarea", false, null], ["¡Hola! ¿Te esperamos en Estética Flor?", "mensaje", false, null]]);
+    });
+  });
   it("copiar un negocio no lleva contactos, precios ni información", async () => {
     const a = await negocio("estetica");
     await a.abrir(async (c) => {

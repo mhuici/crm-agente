@@ -40,10 +40,11 @@ Tiene que terminar en “Base al día”. Cada vez que el CRM traiga cambios en 
 ## 2. El CRM
 
 1. En Vercel, creá un proyecto desde el repo de GitHub.
-2. En **Settings, Environment Variables**, cargá las de [`.env.example`](../.env.example), que dice para qué es cada una y cómo inventar las que son al azar. `DATABASE_URL_ADMIN` **no** va: el CRM no la usa y es la única que puede tocar todo.
+2. En **Settings, Environment Variables**, cargá las de [`.env.example`](../.env.example), que dice para qué es cada una y cómo inventar las que son al azar. `DATABASE_URL_ADMIN` **no** va: el CRM no la usa y es la única que puede tocar todo. Marcalas solo para **Production**: si no, las versiones de prueba que Vercel arma con cada rama usarían los datos de verdad.
 3. `BETTER_AUTH_URL` es la dirección pública, con `https://` y sin barra al final.
 4. Guardá `CLAVE_CIFRADO` en un lugar seguro. Con ella se cifran las claves de WhatsApp y de Mercado Pago de cada negocio: si se pierde, hay que volver a cargarlas todas.
-5. Publicá. El archivo `vercel.json` ya pide que corra en São Paulo y programa la tarea de cada 15 minutos.
+5. `AVISOS_CLAVE` hace falta para los avisos al celular: se genera con `npm run clave:avisos`. Está explicado en [avisos.md](avisos.md).
+6. Publicá. El archivo `vercel.json` ya pide que corra en São Paulo y programa la tarea de cada 15 minutos.
 
 ## 3. Entrar por primera vez
 
@@ -83,4 +84,11 @@ Es una cuenta, no una medición. Antes de elegir uno más barato, corré las 25 
 - **Entra pero no deja iniciar sesión:** `BETTER_AUTH_URL` no es exactamente la dirección que figura en el navegador.
 - **“Falta DATABASE_URL”:** después de cargar o cambiar una variable hay que volver a publicar.
 - **Los mensajes no entran:** casi siempre es el paso de suscribirse a *messages*, en [whatsapp.md](whatsapp.md).
-- **El agente no contesta:** en Ajustes, Agente, se ve si está prendido y si falta la clave de Claude.
+- **El agente no contesta:** en Ajustes, Agente, se ve si está prendido y si falta la clave de Claude. Si la clave está mal, no hay saldo o el modelo no existe, el motivo aparece en la charla. El modelo que viene puesto exige que Anthropic guarde los pedidos 30 días: con una cuenta configurada para no guardar nada, los rechaza.
+- **Alguien se olvidó la contraseña:** agregá a `.env.produccion` la línea `BETTER_AUTH_URL=` con la dirección del CRM y corré, con el correo de esa persona:
+
+```bash
+node --env-file=.env.produccion base/nueva-clave.mjs correo@ejemplo.com
+```
+
+  Imprime un enlace que vale 2 horas y sirve una vez. Mandáselo solo a esa persona, después de comprobar que es quien dice ser: quien lo abre entra con su cuenta.

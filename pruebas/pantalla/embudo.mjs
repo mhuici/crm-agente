@@ -54,7 +54,8 @@ await p.getByText("Ana Gómez pasó a Turno reservado.").waitFor();
 ver((await etapa("Ana Gómez")) === "Turno reservado" && (await col(p, "Turno reservado").getByText("Ana Gómez").count()) === 1, "y queda guardado");
 await p.unroute("**/embudo**");
 // Dos seguidos, sin esperar al primero
-await arrastrar("Ana Gómez", "Atendida"); await arrastrar("Otra", "No siguió");
+// Al salir la primera, la de abajo sube: el robot tiene que esperar a verla quieta, como una persona.
+await arrastrar("Ana Gómez", "Atendida"); await col(p, "Atendida").getByText("Ana Gómez").waitFor(); await arrastrar("Otra", "No siguió");
 await p.getByText("Otra pasó a No siguió.").waitFor();
 ver((await etapa("Ana Gómez")) === "Atendida" && (await etapa("Otra")) === "No siguió", "dos movimientos seguidos se guardan los dos");
 ver(/^\$\s0 en juego, 0 contactos/.test(await p.getByText("en juego").textContent()), "lo ganado y lo perdido no están en juego");

@@ -18,7 +18,8 @@ async function crear(d: FormData): Promise<Resultado> {
   let id: string;
   try { id = de === "copia" ? await copiarNegocio(p.id, clave, nombre) : await crearNegocio(p.id, { nombre, plantilla: clave as ClavePlantilla }); }
   catch (e) { if (e instanceof ErrorNegocio) return { ok: false, error: e.message }; throw e; }
-  redirect(`/n/${id}/ajustes`);
+  // El resumen de un negocio vacío dice qué falta para arrancar.
+  redirect(`/n/${id}/resumen`);
 }
 
 export default async function Nuevo() {
@@ -36,7 +37,7 @@ export default async function Nuevo() {
             <optgroup label="Una plantilla">{Object.entries(PLANTILLAS).map(([k, t]) => <option key={k} value={`plantilla:${k}`}>{t.rubro || "Otro rubro"}</option>)}</optgroup>
             {mios.length > 0 && <optgroup label="Una copia">{mios.map((n) => <option key={n.id} value={`copia:${n.id}`}>{n.nombre}</option>)}</optgroup>}
           </select>
-          {mios.length > 0 && <span className="chico">Una copia lleva etapas, datos y seguimientos. No lleva servicios, precios, horarios, contactos ni chats.</span>}
+          {mios.length > 0 && <span className="chico">Una copia lleva etapas, datos y seguimientos. Los que mandan mensajes llegan pausados, y los que nombran un precio no se copian. No lleva servicios, precios, horarios, contactos ni chats.</span>}
         </label>
       </Formulario>
     </main>

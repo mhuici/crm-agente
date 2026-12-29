@@ -2,6 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { conNegocio, suelta, type Ctx, type Rol } from "../base";
 import { ErrorNegocio, noEsta } from "../errores";
+import { canonico, extraer } from "../ia/precios";
 import { PLANTILLAS, type ClavePlantilla } from "./plantillas";
 
 export interface Negocio {
@@ -32,16 +33,19 @@ export async function crearNegocio(usuarioId: string, d: { nombre: string; plant
 export interface Modelo {
   etapas: { nombre: string; tipo?: "abierta" | "ganada" | "perdida" }[];
   campos: string[];
-  seguimientos: { etapa: string; dias: number; texto: string }[];
+  seguimientos: { etapa: string; dias: number; texto: string; accion?: "tarea" | "mensaje"; activo?: boolean }[];
 }
 async function cargarModelo(c: Ctx, m: Modelo) {
   for (const [i, e] of m.etapas.entries()) await c.q("insert into etapa (negocio_id, nombre, orden, tipo) values ($1, $2, $3, $4)", [c.negocioId, e.nombre, i + 1, e.tipo ?? "abierta"]);
   for (const [i, n] of m.campos.entries()) await c.q("insert into campo (negocio_id, nombre, orden) values ($1, $2, $3)", [c.negocioId, n, i + 1]);
-  for (const s of m.seguimientos) await c.q("insert into seguimiento (negocio_id, etapa_id, dias, texto) select $1, id, $3, $4 from etapa where nombre = $2", [c.negocioId, s.etapa, s.dias, s.texto]);
+  for (const s of m.seguimientos) await c.q("insert into seguimiento (negocio_id, etapa_id, dias, texto, accion, activo) select $1, id, $3, $4, $5, $6 from etapa where nombre = $2", [c.negocioId, s.etapa, s.dias, s.texto, s.accion ?? "tarea", s.activo ?? true]);
   await c.q("insert into recurso (negocio_id, nombre) values ($1, 'Agenda')", [c.negocioId]);
 }
 
-/** Copia etapas, datos y seguimientos. Nunca contactos, chats, precios ni información del negocio. */
+/**
+ * Copia etapas, datos y seguimientos. Nunca contactos, chats, precios ni información del negocio: el seguimiento que nombra plata se queda.
+ * Los que mandan mensajes llegan pausados, porque están escritos para los clientes de otro, y sin la plantilla, que es de la otra cuenta de Meta.
+ */
 export async function copiarNegocio(usuarioId: string, origenId: string, nombre: string): Promise<string> {
   if (!nombre.trim()) throw new ErrorNegocio("dato_invalido", "Poné un nombre.");
   const m = await conNegocio(usuarioId, origenId, async (c) => {
@@ -50,7 +54,7 @@ export async function copiarNegocio(usuarioId: string, origenId: string, nombre:
       rubro: (await verNegocio(c)).rubro,
       etapas: await c.q<{ nombre: string; tipo: "abierta" | "ganada" | "perdida" }>("select nombre, tipo from etapa order by orden"),
       campos: (await c.q<{ nombre: string }>("select nombre from campo order by orden")).map((x) => x.nombre),
-      seguimientos: await c.q<{ etapa: string; dias: number; texto: string }>("select e.nombre as etapa, s.dias, s.texto from seguimiento s join etapa e on e.id = s.etapa_id"),
+      seguimientos: (await c.q<Modelo["seguimientos"][number]>("select e.nombre as etapa, s.dias, s.texto, s.accion, s.activo and s.accion = 'tarea' as activo from seguimiento s join etapa e on e.id = s.etapa_id")).filter((s) => !extraer(canonico(s.texto)).length),
     };
   });
   const [{ id }] = await suelta<{ id: string }>("select crear_negocio($1, $2, $3) as id", [usuarioId, nombre.trim(), m.rubro]);

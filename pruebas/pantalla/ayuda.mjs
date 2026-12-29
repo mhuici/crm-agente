@@ -31,8 +31,10 @@ export async function persona(navegador, { nombre = "Prueba", implementa = false
 export async function negocio(p, nombre = "Estética de prueba", plantilla = "estetica") {
   await p.goto("/nuevo"); await p.waitForLoadState("networkidle");
   await p.fill("[name=nombre]", nombre); await p.selectOption("[name=base]", `plantilla:${plantilla}`); await p.click("button.primario");
-  await p.waitForURL(/\/n\/[0-9a-f-]{36}\/ajustes/);
-  return p.url().split("/")[4];
+  await p.waitForURL(/\/n\/[0-9a-f-]{36}\/resumen/);
+  ver(await p.getByText("falta:").isVisible(), "un negocio nuevo dice qué falta para arrancar");
+  const id = p.url().split("/")[4]; await p.goto(`/n/${id}/ajustes`);
+  return id;
 }
 export const sinDesborde = async (p, donde) => ver(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${donde}: se va de ancho en ${p.viewportSize().width} px`);
 // CHROMIUM: ruta de un navegador ya instalado, si no se usa el de Playwright.

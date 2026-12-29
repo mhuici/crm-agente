@@ -1,5 +1,5 @@
 // Lo que le pasa a una persona de verdad: se corta internet, se cierra la sesión, un toque mal dado, teclado y letra grande.
-import { abrirNavegador, cerrar, negocio, persona, sql, ver } from "./ayuda.mjs";
+import { abrirNavegador, cerrar, negocio, persona, sinDesborde, sql, ver } from "./ayuda.mjs";
 
 const b = await abrirNavegador();
 const { p, correo } = await persona(b, { nombre: "Implementa", implementa: true });
@@ -107,6 +107,8 @@ await parte("Los chats se ponen al día solos", async () => {
   await sql("insert into mensaje (negocio_id, conversacion_id, autor, texto, estado) values ($1, $2, 'cliente', 'Hola', 'recibido')", [id, v.id]);
   await ir(p, `chats?contacto=${k.id}`);
   await caja.fill("Hola Ana, tengo lugar"); await p.route("**/n/**", (r) => r.abort()); await p.waitForTimeout(6500); await sigue("con la red caída el mensaje a medio escribir sigue en los chats", "Hola Ana, tengo lugar");
+  await p.getByText("dejó de actualizarse").waitFor({ timeout: 8000 }).catch(() => {}); ver(await p.getByText("dejó de actualizarse").isVisible(), "y avisa que los chats dejaron de actualizarse"); await p.setViewportSize({ width: 360, height: 780 }); await sinDesborde(p, "chats sin conexión"); await p.setViewportSize({ width: 1280, height: 850 });
+  await p.unroute("**/n/**"); await p.getByText("dejó de actualizarse").waitFor({ state: "detached", timeout: 8000 }).catch(() => {}); ver((await p.getByText("dejó de actualizarse").count()) === 0, "cuando vuelve, el aviso se va solo");
 });
 
 await parte("Sesión cerrada desde otro lado", async () => {
@@ -116,8 +118,8 @@ await parte("Sesión cerrada desde otro lado", async () => {
   const [otra] = await Promise.all([p.context().waitForEvent("page"), p.getByRole("link", { name: "Entrar" }).click()]);
   await otra.waitForLoadState("networkidle"); await otra.fill("[name=correo]", correo); await otra.fill("[name=clave]", "una-clave-larga"); await otra.click("button.primario"); await otra.waitForURL((u) => u.pathname === "/"); await otra.close();
   await guardar.click(); await p.getByText("El agente ya lo usa").waitFor(); ver((await sql("select info from negocio where id = $1", [id]))[0].info.startsWith("Estamos"), "entrando en otra pestaña se guarda sin volver a escribir");
-  await ir(p, `chats?contacto=${k.id}`); await caja.fill("Te espero el jueves"); await salir(); await p.waitForTimeout(6500); await sigue("con la sesión cerrada los chats no se van solos a Entrar", "Te espero el jueves");
-  await p.getByRole("button", { name: "Mandar" }).click(); await p.getByText("Se cerró tu sesión").waitFor({ timeout: 5000 }).catch(() => {}); await sigue("y mandar avisa sin perder el mensaje", "Te espero el jueves");
+  await ir(p, `chats?contacto=${k.id}`); await caja.fill("Te espero el jueves"); await salir(); await p.waitForTimeout(6500); await sigue("con la sesión cerrada los chats no se van solos a Entrar", "Te espero el jueves"); ver(await p.getByText("esta pantalla dejó de actualizarse").isVisible(), "y dicen que la sesión se cerró");
+  await p.getByRole("button", { name: "Mandar" }).click(); await p.getByRole("alert").getByText("Se cerró tu sesión").waitFor({ timeout: 5000 }).catch(() => {}); await sigue("y mandar avisa sin perder el mensaje", "Te espero el jueves");
 });
 
 await b.close();

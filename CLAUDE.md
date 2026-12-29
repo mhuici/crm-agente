@@ -38,7 +38,8 @@ Para correrla: Postgres 16 en la máquina, `npm install`, `npm run base:local` (
 
 - `base/migraciones/`: el modelo de datos. Se agregan archivos nuevos; los ya aplicados no se tocan.
 - `src/lib/base.ts`: única puerta a los datos. `conNegocio` abre un negocio en nombre de una persona, `conSistema` sin persona. La base aplica los permisos por fila: con un negocio abierto no se alcanza otro. Toda tabla nueva de un negocio lleva `negocio_id`, permisos por fila y claves foráneas compuestas `(negocio_id, x_id)`.
-- `src/lib/acceso.ts`: `abrir` en páginas y `hacer` en acciones del servidor. No confiar en nada que llegue del navegador.
+- `src/lib/acceso.ts`: `abrir` en páginas, `abrirAdmin` en **cada** página de Ajustes (el marco no alcanza: la página igual viaja) y `hacer` en acciones del servidor. No confiar en nada que llegue del navegador. Una acción nueva se anota en el cuadro de `pruebas/roto-separacion-acciones.test.ts`.
+- Si la sesión se cerró, una acción devuelve un aviso y no lleva a Entrar: antes de `revalidatePath` va `seVuelveAMostrar(r)` o `r.ok`. En la pantalla, las acciones se llaman con `intentar` (`src/ui/intentar.ts`), para que un corte de internet no tire abajo lo que se estaba escribiendo.
 - `src/lib/dominio/`: las operaciones. Las pantallas y los agentes usan las mismas. Lo que se puede mostrar es un `ErrorNegocio`; dentro de una transacción, lo que la base puede rechazar va con `c.intentar`.
 - `src/lib/ia/nucleo.ts`: la vuelta de un agente. No se llama a la IA con una transacción abierta. Lo que un agente cambia va con `registrar` (`dominio/acciones.ts`), que guarda cómo deshacerlo. Los modelos se eligen con `MODELO_INTERNO` y `MODELO_ATENCION`; el precio de cada uno está en `ia/costos.ts`.
 - Agente interno: `ia/interno.ts`, detrás de `/n/[negocio]/pedir`. Tope por persona y día: `TOPE_PEDIDOS_DIA`.
@@ -49,6 +50,8 @@ Para correrla: Postgres 16 en la máquina, `npm install`, `npm run base:local` (
 - Avisos al celular: `src/lib/avisos/`. Con pasar la charla a una persona, el aviso queda anotado; `avisarPendientes()`, después de cerrar la transacción, lo manda en el momento.
 - Resumen, portada y salud: `dominio/resumen.ts` y `dominio/salud.ts`. Se apoyan en `evento`, que anota la base sola y no guarda datos de personas.
 - Una tabla nueva que guarde algo de un contacto se borra en `borrarContacto` (`dominio/contactos.ts`).
+- Lo que se cambia sobre un turno lleva lo que la persona estaba viendo (`Visto`): si cambió en el medio, no se toca y se avisa.
+- Contraseña olvidada: `base/nueva-clave.mjs` hace un enlace. No va en las pantallas: quien implementa un negocio podría entrar así a los otros de esa persona.
 - Fechas: se guardan como instante y se muestran en la zona del negocio con `src/lib/fechas.ts`. Nunca `toLocaleString` sin zona.
 - `src/ui/` y `src/app/globals.css`: piezas y estilos comunes. Tiene que andar en 360 px, con teclado, en claro y en oscuro.
 
@@ -56,7 +59,7 @@ Las guías para quien usa el CRM están en `docs/`. Si cambia una pantalla que n
 
 Next.js 16 cambió cosas: ante la duda, la guía está en `node_modules/next/dist/docs/`.
 
-Antes de dar algo por terminado: `npm test`, `npm run tipos`, `npm run lint` y `npm run build`. Las pruebas usan Postgres de verdad y una IA simulada (`pruebas/ia.ts`): que pasen no dice nada sobre la calidad de las respuestas reales. Las de `pruebas/pantalla/` manejan un navegador contra la versión compilada: `npm run build` y después `npm run test:pantalla`, con el nombre de una para correr solo esa.
+Antes de dar algo por terminado: `npm test`, `npm run tipos`, `npm run lint` y `npm run build`. Las pruebas usan Postgres de verdad y una IA simulada (`pruebas/ia.ts`): que pasen no dice nada sobre la calidad de las respuestas reales. Las de `pruebas/pantalla/` manejan un navegador contra la versión compilada: `npm run build` y después `npm run test:pantalla`, con el nombre de una para correr solo esa. Si no encuentran el navegador, `CHROMIUM=/ruta/al/navegador`. No correr dos tandas contra la misma base: salta el límite de registros.
 
 Costos vistos el 28/12/2026; verificarlos antes de pasar un presupuesto:
 

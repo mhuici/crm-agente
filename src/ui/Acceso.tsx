@@ -9,6 +9,7 @@ const ERRORES: Record<string, string> = {
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: "Ya hay una cuenta con ese correo. Entrá con tu contraseña.",
   PASSWORD_TOO_SHORT: "La contraseña tiene que tener al menos 10 caracteres.",
   INVALID_EMAIL: "Ese correo no parece válido.",
+  INVALID_TOKEN: "Este enlace venció, ya se usó o está incompleto. Pedile otro a quien te instaló el CRM.",
 };
 const mensaje = (e: { code?: string; status: number }) => e.status === 429 ? "Demasiados intentos. Esperá un minuto y probá de nuevo." : ERRORES[e.code ?? ""] ?? "No se pudo entrar. Probá de nuevo.";
 
@@ -30,7 +31,25 @@ export function Acceso({ nueva, siguiente }: { nueva?: boolean; siguiente: strin
         <label>Contraseña<input name="clave" type="password" autoComplete={nueva ? "new-password" : "current-password"} required minLength={nueva ? 10 : undefined} />{nueva && <span className="chico">Al menos 10 caracteres.</span>}</label>
       </Formulario>
       <p>{nueva ? <>¿Ya tenés cuenta? <Link href={`/entrar${q}`}>Entrar</Link></> : <>¿Es la primera vez? <Link href={`/registro${q}`}>Crear cuenta</Link></>}</p>
+      {!nueva && <p className="chico">Si te olvidaste la contraseña, quien te instaló el CRM te manda un enlace para elegir otra.</p>}
     </>
+  );
+}
+
+/** El permiso viene después del # para que no quede en los registros del servidor. */
+export function NuevaClave() {
+  return (
+    <Formulario boton="Guardar" accion={async (d) => {
+      const clave = String(d.get("clave") ?? "");
+      if (clave !== String(d.get("otra") ?? "")) return { ok: false, error: "Las dos contraseñas no son iguales." };
+      const { error } = await cliente.resetPassword({ newPassword: clave, token: window.location.hash.slice(1) || "-" });
+      if (error) return { ok: false, error: mensaje(error) };
+      window.location.assign("/entrar");
+    }}>
+      <label>Contraseña nueva<input name="clave" type="password" autoComplete="new-password" required minLength={10} /><span className="chico">Al menos 10 caracteres.</span></label>
+      <label>Repetila<input name="otra" type="password" autoComplete="new-password" required minLength={10} /></label>
+      <p className="chico">Se cierra la sesión en todos los aparatos donde habías entrado.</p>
+    </Formulario>
   );
 }
 
