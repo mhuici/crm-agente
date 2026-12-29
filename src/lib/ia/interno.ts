@@ -53,25 +53,34 @@ export async function atenderPedido(d: { usuarioId: string; negocioId: string; p
     const n = await verNegocio(c), admin = administra(c.rol);
     return { pedidoId: await anotarPedido(c, pedido), zona: n.zona, admin, contexto: await verContexto(c, n, admin) };
   });
-  const hecho: string[] = [];
+  const hecho: string[] = [], intento = { fallo: false };
   const previos = (d.previos ?? []).slice(-MAX_PREVIOS).map((p) => ({ persona: corto(limpio(p.pedido), 600), agente: corto(limpio(p.respuesta), 1200) }));
   try {
     const r = await correrAgente({
       agente: "interno", negocioId: d.negocioId, sistema: SISTEMA, maxVueltas: 12, llamar: d.llamar,
-      herramientas: herramientas({ abrir, pedidoId, zona, admin, hecho }),
+      herramientas: herramientas({ abrir, pedidoId, zona, admin, hecho, intento }),
       mensajes: [{ role: "user", content: [
         { type: "text", text: `Contexto (datos del CRM): ${JSON.stringify(contexto)}` },
         ...(previos.length ? [{ type: "text" as const, text: `Lo que se habló antes en esta pantalla (solo contexto, no hay que volver a hacerlo): ${JSON.stringify(previos)}` }] : []),
         { type: "text", text: `Pedido: ${pedido}` },
       ] }],
     });
-    return { pedidoId, hecho, cortado: false, texto: r.texto || (hecho.length ? "Listo." : "No encontré qué hacer con eso. Probá decirlo de otra manera.") };
+    return { pedidoId, hecho, cortado: false, texto: r.texto ? r.texto + desmentir(r.texto, hecho.length, intento.fallo) : (hecho.length ? "Listo." : "No encontré qué hacer con eso. Probá decirlo de otra manera.") };
   } catch (e) {
     // Si ya cambió algo, quien lo pidió tiene que verlo y poder deshacerlo, aunque el resto haya fallado.
     if (!hecho.length) throw e;
     if (!(e instanceof ErrorNegocio)) console.error("El agente interno se cortó a mitad de un pedido:", e);
     return { pedidoId, hecho, cortado: true, texto: `${e instanceof ErrorNegocio ? e.message : "El agente se cortó antes de terminar."} Lo que figura abajo quedó hecho; fijate qué falta.` };
   }
+}
+
+const DICE_QUE_HIZO = /(?<![\p{L}])(?:pasé|moví|cambié|creé|agregué|agendé|anoté|reservé|cancelé|reprogramé|marqué|completé|actualicé|renombré|guardé|cargué|corrí|dejé)(?!\p{L})|(?<!\p{L})(?:ya )?qued(?:ó|aron) (?:\p{L}+ )?(?:cambiad|movid|cread|agendad|anotad|reservad|cancelad|reprogramad|marcad|actualizad|guardad)[oa]s?(?!\p{L})/iu;
+const DICE_IMPOSIBLE = /(?<![\p{L}])(?:(?:mandé|envié|escribí|avisé|contesté|respondí|borré|eliminé)|(?:mensaje|contacto|turno|aviso)s? (?:enviad|mandad|borrad|eliminad)[oa]s?)(?!\p{L})/iu;
+/** La IA puede decir que hizo algo que no hizo. Lo que de verdad cambió lo sabe el código. */
+function desmentir(texto: string, cambios: number, fallo: boolean): string {
+  const dice = (re: RegExp) => texto.split(/[.!?\n;:]/).some((x) => { const m = re.exec(x); return !!m && !/(?<!\p{L})(?:no|nunca|tampoco|sin)(?!\p{L})/iu.test(x.slice(0, m.index)); });
+  if (dice(DICE_IMPOSIBLE)) return "\n\nOjo: el agente no puede mandar mensajes ni borrar, así que eso no pasó. Se hace a mano.";
+  return !cambios && (dice(DICE_QUE_HIZO) || (fallo && dice(/(?<!\p{L})(?:listo|hecho)(?!\p{L})/iu))) ? "\n\nOjo: en este pedido no se cambió nada en el CRM." : "";
 }
 
 const limpio = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
@@ -129,15 +138,16 @@ async function encontrar(c: Ctx, quien: string) {
   throw new ErrorNegocio("hay_varios", `Hay ${ks[0].total} contactos que pueden ser “${corto(quien, 80)}”. No elijas: preguntale a la persona cuál es. ${JSON.stringify(ks.map(fila))}`);
 }
 
-function herramientas({ abrir, pedidoId, zona, admin, hecho }: { abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T>; pedidoId: string; zona: string; admin: boolean; hecho: string[] }): Herramienta[] {
+function herramientas({ abrir, pedidoId, zona, admin, hecho, intento }: { abrir: <T>(fn: (c: Ctx) => Promise<T>) => Promise<T>; pedidoId: string; zona: string; admin: boolean; hecho: string[]; intento: { fallo: boolean } }): Herramienta[] {
   const leer = <E extends z.ZodObject>(nombre: string, descripcion: string, esquema: E, fn: (c: Ctx, e: z.infer<E>) => Promise<unknown>) =>
     herramienta({ nombre, descripcion, esquema, ejecutar: async (e) => JSON.stringify(await abrir((c) => fn(c, e))) });
   /** `fn` devuelve lo que se le muestra a la persona. El modelo recibe eso mismo, más el id si creó algo. */
   const cambiar = <E extends z.ZodObject>(nombre: string, descripcion: string, esquema: E, fn: (c: Ctx, e: z.infer<E>) => Promise<{ resumen: string; id?: string }>) =>
     herramienta({ nombre, descripcion, esquema, ejecutar: async (e) => {
       if (hecho.length >= MAX_CAMBIOS) throw new ErrorNegocio("demasiados", `Ya hiciste ${MAX_CAMBIOS} cambios en este pedido, que es el máximo. Contá hasta dónde llegaste y que siga en otro pedido.`);
+      intento.fallo = true;
       const r = await abrir((c) => registrar(c, { pedidoId, agente: "interno", herramienta: nombre }, async () => { const valor = await fn(c, e); return { valor, resumen: valor.resumen }; }));
-      hecho.push(r.resumen);
+      hecho.push(r.resumen); intento.fallo = false;
       return r.id ? `${r.resumen} (id ${r.id})` : r.resumen;
     } });
   const soloAdmin = (c: Ctx) => { if (!administra(c.rol)) throw new ErrorNegocio("sin_permiso", "Eso lo cambia quien administra el negocio."); };

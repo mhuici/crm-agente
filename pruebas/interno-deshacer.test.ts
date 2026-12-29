@@ -39,7 +39,7 @@ describe("deshacer explica por qué no puede, y no deja nada a medias", () => {
   it("dice qué cambió después y de quién", async () => {
     const n = await negocio(), k = await n.abrir((c) => crearContacto(c, { nombre: "Ana", telefono: "11 5555-1234" }));
     const es = await n.abrir(etapas);
-    const { pedidoId } = await agente(n, async (c) => { await crearTarea(c, { texto: "Otra", vence: new Date(), origen: "interno" }); return moverContacto(c, k.id, es[1].id); });
+    const { pedidoId } = await agente(n, async (c) => { await crearTarea(c, { texto: "Otra", vence: new Date(), origen: "interno" }); return cambiarContacto(c, k.id, { etapaId: es[1].id, telefono: "11 5555-8888" }); });
     await n.abrir((c) => cambiarContacto(c, k.id, { etapaId: es[2].id, telefono: "11 5555-9999" }));
     expect(await falla(n, pedidoId)).toBe("No se puede deshacer: después cambió la etapa y el teléfono de Ana. Si hace falta, cambialo a mano.");
     // Nada a medias: la tarea del mismo pedido sigue estando.

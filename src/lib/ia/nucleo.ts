@@ -21,7 +21,10 @@ export interface Herramienta<E extends z.ZodObject = z.ZodObject> {
 export const herramienta = <E extends z.ZodObject>(h: Herramienta<E>) => h as unknown as Herramienta;
 
 export class SinIA extends ErrorNegocio {
-  constructor(codigo: "ia_sin_clave" | "ia_caida" | "ia_rechazo" | "ia_cortada" | "ia_tope", mensaje: string) { super(codigo, mensaje); }
+  /** Lo que se le puede decir al cliente si no hay caso. */
+  paraElCliente?: string;
+  /** `ia_caida` se arregla esperando; `ia_config`, no: es la clave, el pago o el modelo. */
+  constructor(codigo: "ia_sin_clave" | "ia_config" | "ia_caida" | "ia_rechazo" | "ia_cortada" | "ia_tope", mensaje: string) { super(codigo, mensaje); }
 }
 
 let cliente: Anthropic | undefined;
@@ -33,11 +36,18 @@ export const llamarClaude: Llamar = async (p, o) => {
   } catch (e) {
     if (e instanceof Anthropic.APIError) {
       console.error("Claude no contestó:", e.status, e.message);
-      throw new SinIA("ia_caida", "La IA no está contestando. Probá de nuevo en un rato.");
+      throw porque(e);
     }
     throw e;
   }
 };
+function porque(e: InstanceType<typeof Anthropic.APIError>): SinIA {
+  const limite = (e.error as { error?: { details?: { error_code?: string } } } | undefined)?.error?.details?.error_code === "enforced_spend_limit_reached";
+  if (e.status === 401 || e.status === 403) return new SinIA("ia_config", "La clave de la IA no funciona. La tiene que revisar quien instaló el CRM.");
+  if (e.status === 402 || limite) return new SinIA("ia_config", "La cuenta de la IA llegó a su límite de gasto o tiene un pago pendiente. La tiene que revisar quien instaló el CRM.");
+  if (e.status === 400 || e.status === 404) return new SinIA("ia_config", "La IA no aceptó el pedido. Si vuelve a pasar, avisale a quien instaló el CRM.");
+  return new SinIA("ia_caida", "La IA no está contestando. Probá de nuevo en un rato.");
+}
 
 export const modelos = { interno: () => process.env.MODELO_INTERNO || "claude-opus-5-6", atencion: () => process.env.MODELO_ATENCION || "claude-opus-5-6" };
 
@@ -53,8 +63,9 @@ export async function correrAgente(d: {
 }): Promise<{ texto: string; vueltas: number; usadas: string[] }> {
   const modelo = modelos[d.agente]();
   const llamar = d.llamar ?? llamarClaude;
-  const mensajes = [...d.mensajes];
-  const system: Pedido["system"] = typeof d.sistema === "string" ? d.sistema : [{ type: "text", text: d.sistema.fijo, cache_control: { type: "ephemeral" } }, { type: "text", text: d.sistema.cambia }];
+  // Un texto recortado en la mitad de un emoji hace que la API rechace el pedido entero: `toWellFormed` cambia esa mitad por un signo.
+  const mensajes = d.mensajes.map((m) => (typeof m.content === "string" ? { ...m, content: m.content.toWellFormed() } : m));
+  const system: Pedido["system"] = typeof d.sistema === "string" ? d.sistema.toWellFormed() : [{ type: "text", text: d.sistema.fijo.toWellFormed(), cache_control: { type: "ephemeral" } }, { type: "text", text: d.sistema.cambia.toWellFormed() }];
   const usadas: string[] = [];
   const tools = d.herramientas.map((h) => ({ name: h.nombre, description: h.descripcion, input_schema: z.toJSONSchema(h.esquema, { io: "input" }) as Anthropic.Beta.Messages.BetaTool.InputSchema }));
   for (let vuelta = 1; vuelta <= (d.maxVueltas ?? 8); vuelta++) {
@@ -75,7 +86,7 @@ export async function correrAgente(d: {
     for (const b of r.content) {
       if (b.type !== "tool_use") continue;
       usadas.push(b.name);
-      resultados.push({ type: "tool_result", tool_use_id: b.id, ...(await correr(d.herramientas, b.name, b.input)) });
+      resultados.push({ type: "tool_result", tool_use_id: b.id, ...sano(await correr(d.herramientas, b.name, b.input)) });
     }
     mensajes.push({ role: "user", content: resultados });
     if (d.cortar?.()) return { texto, vueltas: vuelta, usadas };
@@ -83,6 +94,7 @@ export async function correrAgente(d: {
   throw new SinIA("ia_cortada", "El pedido era demasiado largo. Probá dividirlo en partes.");
 }
 
+const sano = <T extends { content: string }>(r: T): T => ({ ...r, content: r.content.toWellFormed() });
 async function correr(hs: Herramienta[], nombre: string, entrada: unknown): Promise<{ content: string; is_error?: true }> {
   const h = hs.find((x) => x.nombre === nombre);
   if (!h) return { content: "Esa herramienta no existe.", is_error: true };

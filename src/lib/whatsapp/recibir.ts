@@ -104,7 +104,8 @@ async function guardar(c: Ctx, canalId: string, m: Dato, perfil: string, i: numb
   // La hora de WhatsApp viene en segundos. Se le suma lo que tardó en llegar (menos de un segundo) para que los de un mismo segundo queden en orden.
   const ahora = Date.now(), enviado = Math.min(Number(m.timestamp) * 1000 || ahora, ahora);
   const cuando = new Date(Math.min(enviado + Math.min(ahora - enviado, 900) + Math.min(i, 99), ahora));
-  await c.q("insert into mensaje (negocio_id, conversacion_id, autor, tipo, texto, externo_id, creado_en, adjunto) values ($1, $2, 'cliente', $3, $4, $5, $6, $7)", [c.negocioId, v.id, d.tipo, d.texto, externo, cuando, adjuntoDe(m)]);
+  // El aviso puede llegar después de que le contestamos otra cosa: va a continuación, porque esa respuesta no lo tuvo en cuenta. Si no, parecería ya contestado.
+  await c.q("insert into mensaje (negocio_id, conversacion_id, autor, tipo, texto, externo_id, creado_en, adjunto) values ($1, $2, 'cliente', $3, $4, $5, greatest($6::timestamptz, (select max(creado_en) + interval '1 millisecond' from mensaje where conversacion_id = $2 and autor in ('agente', 'persona'))), $7)", [c.negocioId, v.id, d.tipo, d.texto, externo, cuando, adjuntoDe(m)]);
   const contestar = cuenta && !confirma && v.atiende === "agente" && v.agente_activo;
   await c.q(
     `update conversacion set ultimo_en = (select max(creado_en) from mensaje where conversacion_id = $1), sin_leer = sin_leer + $3, ultimo_cliente_en = case when $4 then greatest(ultimo_cliente_en, $2) else ultimo_cliente_en end,

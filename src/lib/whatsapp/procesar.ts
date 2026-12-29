@@ -3,6 +3,7 @@ import { conSistema, type Ctx } from "../base";
 import { anotarDuda } from "../dominio/saber";
 import { ErrorNegocio } from "../errores";
 import { pensarRespuesta } from "../ia/atencion";
+import { SinIA } from "../ia/nucleo";
 import { ABIERTA, despachar, dormir, guardarSaliente, mostrarEscribiendo, pasarAPersona } from "./enviar";
 import { VENTANA_CERRADA } from "./meta";
 
@@ -117,11 +118,15 @@ async function contestar(negocioId: string, id: string, toma: Toma, pensar: type
 export const noSalio = (c: Ctx, id: string, error: string) => c.q(
   "update conversacion set atiende = 'persona', motivo_persona = coalesce(case when atiende = 'persona' then motivo_persona end, $2), responder_desde = null, tomada_hasta = null where id = $1", [id, `El último mensaje automático no salió. ${error}`]);
 
-function rendirse(negocioId: string, id: string, toma: Toma, e: unknown): Promise<Fin> {
-  return conSistema(negocioId, async (c) => {
+async function rendirse(negocioId: string, id: string, toma: Toma, e: unknown): Promise<Fin> {
+  const texto = e instanceof SinIA ? e.paraElCliente : undefined;
+  const r = await conSistema(negocioId, async (c): Promise<Fin | { mensajeId: string | null }> => {
     const m = await revisar(c, id, toma.toma);
     if (typeof m === "string") return m;
     await pasarAPersona(c, id, `El agente no pudo contestar. ${e instanceof ErrorNegocio ? e.message : "Lo intentó varias veces."}`);
-    return "persona";
+    return { mensajeId: texto ? await guardarSaliente(c, { conversacionId: id, autor: "agente", texto }) : null };
   });
+  if (typeof r === "string") return r;
+  if (r.mensajeId) { const s = await despachar(negocioId, r.mensajeId); if (s.estado !== "enviado") await conSistema(negocioId, (c) => noSalio(c, id, s.error)); }
+  return "persona";
 }
