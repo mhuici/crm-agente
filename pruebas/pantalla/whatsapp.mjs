@@ -1,5 +1,5 @@
 // Chats y conexión de WhatsApp contra un WhatsApp de mentira. El servidor va con:
-// WHATSAPP_API_URL=http://127.0.0.1:3195 WHATSAPP_APP_SECRET=secreto-de-prueba WHATSAPP_VERIFY_TOKEN=verificar npx next dev -p 3105
+// WHATSAPP_API_URL=http://127.0.0.1:3192 WHATSAPP_APP_SECRET=secreto-de-prueba WHATSAPP_VERIFY_TOKEN=verificar npx next dev -p 3105
 import { mkdirSync } from "node:fs";
 import { aviso, CLAVE, CUENTA, entrante, firmar, metaFalsa, NUMERO } from "../meta-falsa.mjs";
 import { abrirNavegador, BASE, cerrar, negocio, persona, sinDesborde, sql, ver } from "./ayuda.mjs";
@@ -7,7 +7,7 @@ import { abrirNavegador, BASE, cerrar, negocio, persona, sinDesborde, sql, ver }
 const CAPTURAS = process.env.CAPTURAS;
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
 const foto = async (p, nombre) => { if (CAPTURAS) await p.screenshot({ path: `${CAPTURAS}/${nombre}.png` }); };
-const meta = await metaFalsa(3195);
+const meta = await metaFalsa(+(process.env.PUERTO_WHATSAPP ?? 3192));
 const b = await abrirNavegador();
 const entra = async (...mensajes) => { const c = JSON.stringify(aviso({ mensajes, nombre: mensajes[0].nombre ?? "Clienta de prueba" })); return (await fetch(`${BASE}/api/whatsapp`, { method: "POST", body: c, headers: { "x-hub-signature-256": firmar(c) } })).status; };
 const estado = async (id, status, extra = {}) => { const c = JSON.stringify(aviso({ estados: [{ id, status, ...extra }] })); await fetch(`${BASE}/api/whatsapp`, { method: "POST", body: c, headers: { "x-hub-signature-256": firmar(c) } }); };

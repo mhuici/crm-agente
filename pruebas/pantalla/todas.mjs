@@ -3,9 +3,10 @@
 import { spawn } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 
-const PUERTO = process.env.PUERTO ?? "3199", BASE = `http://localhost:${PUERTO}`, modo = process.env.MODO ?? "start";
-const env = { ...process.env, BETTER_AUTH_URL: BASE, BASE_URL: BASE, NEXT_TELEMETRY_DISABLED: "1", ANTHROPIC_API_KEY: "prueba", ANTHROPIC_BASE_URL: "http://127.0.0.1:3190",
-  WHATSAPP_API_URL: "http://127.0.0.1:3195", WHATSAPP_APP_SECRET: "secreto-de-prueba", WHATSAPP_VERIFY_TOKEN: "verificar" };
+// Los servicios de mentira usan los puertos que siguen al del CRM: así se puede correr en dos copias del proyecto a la vez.
+const PUERTO = process.env.PUERTO ?? "3190", [PUERTO_IA, PUERTO_WHATSAPP, PUERTO_COBROS] = [1, 2, 3].map((n) => String(+PUERTO + n)), BASE = `http://localhost:${PUERTO}`, modo = process.env.MODO ?? "start";
+const env = { ...process.env, PUERTO_IA, PUERTO_WHATSAPP, PUERTO_COBROS, BETTER_AUTH_URL: BASE, BASE_URL: BASE, NEXT_TELEMETRY_DISABLED: "1", ANTHROPIC_API_KEY: "prueba", ANTHROPIC_BASE_URL: `http://127.0.0.1:${PUERTO_IA}`,
+  WHATSAPP_API_URL: `http://127.0.0.1:${PUERTO_WHATSAPP}`, WHATSAPP_APP_SECRET: "secreto-de-prueba", WHATSAPP_VERIFY_TOKEN: "verificar" };
 const elegidas = process.argv.slice(2);
 const pruebas = readdirSync(import.meta.dirname).filter((f) => f.endsWith(".mjs") && !["ayuda.mjs", "todas.mjs"].includes(f) && (!elegidas.length || elegidas.includes(f.slice(0, -4))));
 
