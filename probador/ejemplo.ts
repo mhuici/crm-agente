@@ -60,6 +60,22 @@ La primera reunión es por videollamada y no tiene costo.`,
   dias: [[], ...Array.from({ length: 5 }, () => corrido("09:00", "18:00")), []],
   saber: [{ pregunta: "¿Hacen páginas web?", respuesta: "No. Hacemos redes y publicidad online." }],
 };
+const DESARROLLADORA: Ficha = {
+  nombre: "Edificio Nácar", rubro: "Desarrolladora inmobiliaria",
+  info: `Edificio en construcción en Av. de las Gaviotas 1800, Mar del Plata. Estamos en preventa.
+Hay monoambientes desde USD 78.000, de un dormitorio desde USD 112.000 y de dos dormitorios desde USD 165.000.
+Se puede pagar con un anticipo del 30% y el saldo en cuotas hasta la entrega, que se ajustan por el índice de la construcción.
+La entrega está estimada para diciembre de 2028 y puede cambiar.
+Las cocheras se venden aparte y el precio lo da un asesor.
+Qué unidades quedan, en qué piso y a qué precio final lo confirma un asesor.
+Para asesorar a cada interesado nos sirve saber si busca para vivir o invertir, qué tipo de unidad, con qué presupuesto y en qué plazo.`,
+  servicios: [
+    { nombre: "Visita a la obra", duracion: 60, precio: 0, sena: null, detalle: "Con un asesor, sin costo." },
+    { nombre: "Videollamada con un asesor", duracion: 30, precio: 0, sena: null, detalle: "Para quien no puede venir. Sin costo." },
+  ],
+  dias: [[], ...Array.from({ length: 5 }, () => corrido("10:00", "18:00")), corrido("10:00", "13:00")],
+  saber: [{ pregunta: "¿Se puede comprar desde otra ciudad?", respuesta: "Sí. La reunión se hace por videollamada y te mandamos la documentación para revisarla antes de firmar." }],
+};
 /** Negocios inventados, para probar en distintos rubros sin cargar nada. */
-export const EJEMPLOS = [ESTETICA, BARBERIA, TALLER, CONSULTORA];
+export const EJEMPLOS = [ESTETICA, BARBERIA, TALLER, CONSULTORA, DESARROLLADORA];
 export const FICHA_VACIA: Ficha = { nombre: "", rubro: "", info: "", servicios: [{ nombre: "", duracion: 60, precio: null, sena: null, detalle: "" }], dias: [[], semana, semana, semana, semana, semana, []], saber: [] };

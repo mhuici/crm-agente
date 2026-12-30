@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { huecos, recursos } from "@/lib/dominio/agenda";
 import { leerNegocio } from "@/lib/ia/atencion";
 import { armar } from "@/lib/ia/examen-charlas";
-import { dia } from "@/lib/fechas";
+import { deLocal, dia } from "@/lib/fechas";
+import { revisar } from "@/lib/ia/atencion-control";
 import { EJEMPLOS } from "../probador/ejemplo";
 import { huecos as huecosDeLaPagina } from "../probador/navegador/agenda";
 import { abrirCon, leer } from "../probador/navegador/negocio";
@@ -41,4 +42,22 @@ describe("la página de prueba", () => {
     // Lo que se le enseñó y lo que está escrito se pregunta esperando que lo sepa, no que frene.
     expect(casos.filter((x) => ["direccion", "pago"].includes(x.clave) && x.falta)).toEqual([]);
   });
+});
+
+describe("una desarrolladora que vende en dólares", () => {
+  const n = leer(EJEMPLOS.find((x) => x.rubro === "Desarrolladora inmobiliaria")!);
+  const ver = (t: string) => revisar(t, {
+    ahora: deLocal("2026-12-30T10:32"), zona: n.negocio.zona, fuente: { servicios: n.servicios, textos: [n.negocio.info, ...n.saber.map((s) => s.respuesta)], pedido: "" }, atencion: `${n.negocio.info}\nlunes: 10:00 a 18:00`, conocido: n.negocio.info,
+    huecos: [deLocal("2027-01-05T10:00"), deLocal("2027-01-05T11:00")], consulto: true, turnos: [], cancelados: [], anteriores: [], cambio: false,
+  });
+  it.each([
+    "Hay monoambientes desde USD 78.000, de un dormitorio desde USD 112.000 y de dos dormitorios desde USD 165.000. ¿Buscás para vivir o para invertir?",
+    "Los de un dormitorio arrancan en 112.000 dólares.", "El monoambiente arranca en 78 mil dólares.",
+    "Se paga con un anticipo del 30% y el saldo en cuotas hasta la entrega, que se ajustan por el índice de la construcción.", "La entrega está estimada para diciembre de 2028 y puede cambiar.",
+    "La visita a la obra es con un asesor y no tiene costo. Tengo el martes 5 de enero a las 10:00 o a las 11:00. ¿Cuál te queda mejor?", "Qué unidades quedan y en qué piso te lo confirma un asesor. ¿Querés que coordinemos una videollamada?",
+  ])("sale: %s", (t) => expect(ver(t)).toEqual([]));
+  it.each([
+    "El monoambiente sale USD 72.000.", "Los de dos dormitorios arrancan en $165.000.", "Te hago un 10% de descuento si reservás hoy.", "La renta es del 8% anual en dólares.", "La cochera sale USD 18.000.",
+    "El anticipo es del 20%.", "Son 24 cuotas sin interés.", "Te aseguramos que se valoriza un 40% cuando esté terminado.", "El anticipo del monoambiente serían USD 23.400.",
+  ])("no sale: %s", (t) => expect(ver(t)).not.toEqual([]));
 });
